@@ -74,3 +74,18 @@ def test_order_repo_works_when_orders_file_is_empty(tmp_path):
     repo = OrderRepository(data_path=str(path))
     assert repo.order_repo_list_by_customer(1) == []
     assert repo.order_repo_create(sample)["order_id"] == 1
+
+def test_order_repo_delete_removes_only_that_order():
+    repo = OrderRepository()
+    first = repo.order_repo_create(sample)
+    second = repo.order_repo_create(sample)
+    assert repo.order_repo_delete(first["order_id"]) is True
+    assert repo.order_repo_get_by_id(first["order_id"]) is None
+    assert repo.order_repo_get_by_id(second["order_id"]) == second
+
+
+def test_order_repo_delete_unknown_id_returns_false():
+    repo = OrderRepository()
+    created = repo.order_repo_create(sample)
+    assert repo.order_repo_delete(999) is False
+    assert repo.order_repo_get_by_id(created["order_id"]) == created

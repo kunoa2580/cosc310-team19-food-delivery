@@ -111,6 +111,30 @@ def test_failed_save_leaves_no_order_and_next_order_gets_id_1(env, monkeypatch):
     state["fail"] = False
     assert order_service_checkout(7).order_id == 1
 
+
+def test_checkout_removes_order_when_clearing_cart_fails(env, monkeypatch):
+    def broken_clear(customer_id):
+        raise OSError("cart file error")
+
+    monkeypatch.setattr(order_service, "_clear_cart", broken_clear)
+    with pytest.raises(OrderPersistenceError):
+        order_service_checkout(7)
+    assert order_service_get_by_customer(7) == []
+    assert len(env.cart.items) == 2
+
+
+def test_checkout_reports_uncertain_outcome_when_order_removal_also_fails(env, monkeypatch):
+    def broken_clear(customer_id):
+        raise OSError("cart file error")
+
+    def broken_delete(order_id):
+        raise OSError("disk error")
+
+    monkeypatch.setattr(order_service, "_clear_cart", broken_clear)
+    monkeypatch.setattr(order_service.order_repo, "order_repo_delete", broken_delete)
+    with pytest.raises(OrderPersistenceError, match="uncertain"):
+        order_service_checkout(7)
+        
 def test_checkout_empty_cart(env):
     env.cart = CheckoutCart(restaurant_id=1, items=[])
     with pytest.raises(EmptyCartError):

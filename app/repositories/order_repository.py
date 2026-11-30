@@ -24,6 +24,16 @@ class OrderRepository:
                 return order
         return None
 
+    # Compensation only: remove an order that was just saved, when clearing the cart failed afterwards.
+    # Returns True if the order was removed, False if there was no such order.
+    def order_repo_delete(self, order_id: int) -> bool:
+        orders = self._store.load()
+        remaining = [o for o in orders if o["order_id"] != order_id]
+        if len(remaining) == len(orders):
+            return False
+        self._store.save(remaining)
+        return True
+
     # US3 Order history: all orders of one customer, oldest first (empty list if none).
     def order_repo_list_by_customer(self, customer_id: int) -> list[dict]:
         return [o for o in self._store.load() if o["customer_id"] == customer_id]
