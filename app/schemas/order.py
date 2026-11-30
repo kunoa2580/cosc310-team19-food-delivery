@@ -12,6 +12,9 @@ class OrderRead(BaseModel):
     order_id: int
     customer_id: int
     restaurant_id: int
+    restaurant_name: str | None = None  
+    customer_name: str | None = None
+    delivery_address: str | None = None 
     items: list[OrderItemRead]
     total: float = Field(ge=0)
     status: str
@@ -25,3 +28,4 @@ class CheckoutCartItem(BaseModel):
 class CheckoutCart(BaseModel):
     restaurant_id: int
     items: list[CheckoutCartItem]
+
