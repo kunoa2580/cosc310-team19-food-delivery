@@ -28,5 +28,13 @@ class JsonStore:
     def save(self, records: list[dict]) -> None:
         path = self.path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(records, f, indent=2)
+        # Atomic write: write a temp file next to the real one, then swap it in.
+        # If anything fails before the swap, the old file is left untouched.
+        temporary = path.with_suffix(".tmp")
+        try:
+            with open(temporary, "w", encoding="utf-8") as f:
+                json.dump(records, f, indent=2)
+            temporary.replace(path)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
