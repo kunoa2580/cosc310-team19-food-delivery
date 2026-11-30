@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import auth
 from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
-from app.errors import CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError
+from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError
 from app.schemas.account import AccountRead
 from app.schemas.order import OrderRead
 from app.services.account_service import get_account, require_owner
@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 # US1 Checkout: turn the customer's active cart into a saved order.
-# Service errors are translated here: inactive customer -> 403, empty or invalid cart -> 400.
+# Service errors are translated here: inactive customer -> 403, empty or invalid cart or no delivery address -> 400.
 # The signed-in customer must be the owner of customer_id: no session -> 401, another customer -> 403.
 @router.post(
     "/customers/{customer_id}/checkout",
@@ -21,7 +21,7 @@ router = APIRouter()
         "current menu, saves the order, and clears the cart only after the order is saved."
     ),
     responses={
-        400: {"description": "Cart is empty, or its restaurant or an item is unavailable or invalid"},
+        400: {"description": "Cart is empty, its restaurant or an item is unavailable or invalid, or the customer has no delivery address"},
         401: {"description": "Missing, invalid, or expired session"},
         403: {"description": "Customer account is deactivated, or customer_id belongs to another customer"},
     },
@@ -35,7 +35,7 @@ def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.c
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(e),
         )
-    except (EmptyCartError, InvalidCartError) as e:
+    except (EmptyCartError, InvalidCartError, CheckoutAddressMissingError) as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),

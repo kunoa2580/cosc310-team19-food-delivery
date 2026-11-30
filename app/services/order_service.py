@@ -9,9 +9,8 @@ from app.services.account_service import AccountNotFound, Forbidden, require_act
 from app.services.shopping_cart_service import shopping_cart_service
 from app.errors import (
     CartNotFoundError,
+    CheckoutAddressMissingError,
     CheckoutCustomerInactiveError,
-    CustomerDeactivatedError,
-    CustomerNotFoundError,
     EmptyCartError,
     InvalidCartError,
     MenuItemNotFoundError,
@@ -32,12 +31,15 @@ def _customer_is_active(customer_id: int) -> bool:
         return False
     return True
 
+#M3
+def _get_customer_details(customer_id: int) -> tuple[str, str | None]:
+    """Return the customer's current name and delivery address, to be copied into the order."""
+    account = require_active_customer(customer_id)
+    return account.name, account.delivery_address
 
 def _get_active_cart(customer_id: int) -> CheckoutCart:
     try:
         cart = cart_service.cart_view_by_customer_service(customer_id)
-    except (CustomerNotFoundError, CustomerDeactivatedError):
-        raise CheckoutCustomerInactiveError(f"Customer {customer_id} is not active")
     except CartNotFoundError:
         raise EmptyCartError("Cannot check out an empty cart")
 
@@ -64,6 +66,10 @@ def _clear_cart(customer_id: int) -> None:
 def order_service_checkout(customer_id: int) -> OrderRead:
     if not _customer_is_active(customer_id):
         raise CheckoutCustomerInactiveError(f"Customer {customer_id} is not active")
+    
+    customer_name, delivery_address = _get_customer_details(customer_id)
+    if not delivery_address:
+        raise CheckoutAddressMissingError("Add a delivery address before checking out")
 
     cart = _get_active_cart(customer_id)
     if not cart.items:
@@ -101,10 +107,13 @@ def order_service_checkout(customer_id: int) -> OrderRead:
         {
             "customer_id": customer_id,
             "restaurant_id": cart.restaurant_id,
+            "restaurant_name": restaurant.name,
             "items": [line.model_dump() for line in lines],
             "total": total,
             "status": "placed",
             "created_at": datetime.now(timezone.utc).isoformat(),
+            "customer_name": customer_name,
+            "delivery_address": delivery_address, 
         }
     )
 

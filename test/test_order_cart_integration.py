@@ -17,11 +17,11 @@ def empty_carts(isolated_data, tmp_path):
     (tmp_path / "shopping_cart.json").write_text("[]")
 
 
-def register_customer(client, email="alice@example.com"):
-    response = client.post(
-        "/customers",
-        json={"name": "Alice", "email": email, "password": "correct-password"},
-    )
+def register_customer(client, email="alice@example.com", delivery_address="123 Main St"):
+    body = {"name": "Alice", "email": email, "password": "correct-password"}
+    if delivery_address is not None:
+        body["delivery_address"] = delivery_address
+    response = client.post("/customers", json=body)
     assert response.status_code == 201
     token = client.post(
         "/auth/login",
@@ -117,6 +117,33 @@ def test_checkout_by_a_deactivated_customer_is_rejected(client):
     assert order_service.order_service_get_by_customer(customer_id) == []
     assert len(ShoppingCartRepository().cart_view_by_customer_repo(customer_id)["items"]) == 1
 
+# Sign in without a delivery address → Add items to the cart → Place order.
+# Confirm it is rejected with 400, no order is created, and the cart is unchanged.
+def test_checkout_without_a_delivery_address_is_rejected(client):
+    customer_id = register_customer(client, delivery_address=None)
+    client.post("/cart/add/1/2/2")
+
+    response = client.post(f"/customers/{customer_id}/checkout")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Add a delivery address before checking out"
+    assert order_service.order_service_get_by_customer(customer_id) == []
+    assert len(ShoppingCartRepository().cart_view_by_customer_repo(customer_id)["items"]) == 1
+
+
+# Place an order → Change the delivery address → Confirm the old order keeps the old address and a new order uses the new one.
+def test_changing_the_delivery_address_does_not_rewrite_earlier_orders(client):
+    customer_id = register_customer(client, delivery_address="123 Main St")
+    client.post("/cart/add/1/2/2")
+    first = client.post(f"/customers/{customer_id}/checkout").json()
+    assert first["customer_name"] == "Alice"
+    assert first["delivery_address"] == "123 Main St"
+
+    assert client.put("/customers/me/address", json={"delivery_address": "456 Other St"}).status_code == 200
+    client.post("/cart/add/1/2/1")
+    second = client.post(f"/customers/{customer_id}/checkout").json()
+
+    assert client.get(f"/orders/{first['order_id']}").json()["delivery_address"] == "123 Main St"
+    assert second["delivery_address"] == "456 Other St"
 
 # Check an active, a deactivated and an unknown account → Confirm only the active one counts as an active customer.
 def test_customer_is_active_only_for_active_customer_accounts(client):
@@ -182,3 +209,5 @@ def test_Lucas_Liu_integration_test(client):
         other_history = other_client.get(f"/customers/{other_id}/orders")
         assert other_history.status_code == 200
         assert other_history.json() == []
+
+
