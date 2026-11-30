@@ -158,4 +158,16 @@ def test_order_route_get_by_customer_of_another_customer(client, env, signed_in)
     response = client.get(f"/customers/{other}/orders")
     assert response.status_code == 403
 
+def test_order_route_checkout_save_failure_returns_500_and_keeps_cart(client, env, signed_in, monkeypatch):
+    def broken_save(records):
+        raise OSError("disk error")
+
+    monkeypatch.setattr(order_service.order_repo._store, "save", broken_save)
+    response = client.post(f"/customers/{signed_in}/checkout")
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Could not save the order. Your cart was not changed, please try again."
+    assert env.cleared == []
+    history = client.get(f"/customers/{signed_in}/orders")
+    assert history.status_code == 200
+    assert history.json() == []
 

@@ -15,6 +15,7 @@ from app.errors import (
     InvalidCartError,
     MenuItemNotFoundError,
     OrderNotFoundError,
+    OrderPersistenceError,
     RestaurantNotFoundError,
     ResourceInUseError
 )
@@ -103,19 +104,24 @@ def order_service_checkout(customer_id: int) -> OrderRead:
         )
 
     total = round(sum(line.unit_price * line.quantity for line in lines), 2)
-    record = order_repo.order_repo_create(
-        {
-            "customer_id": customer_id,
-            "restaurant_id": cart.restaurant_id,
-            "restaurant_name": restaurant.name,
-            "items": [line.model_dump() for line in lines],
-            "total": total,
-            "status": "placed",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "customer_name": customer_name,
-            "delivery_address": delivery_address, 
-        }
-    )
+    # If saving fails for any reason, report one clear error. Nothing below runs,
+    # so the cart is not cleared and no order is returned.
+    try:
+        record = order_repo.order_repo_create(
+            {
+                "customer_id": customer_id,
+                "restaurant_id": cart.restaurant_id,
+                "restaurant_name": restaurant.name,
+                "items": [line.model_dump() for line in lines],
+                "total": total,
+                "status": "placed",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "customer_name": customer_name,
+                "delivery_address": delivery_address,
+            }
+        )
+    except Exception as e:
+        raise OrderPersistenceError("Could not save the order. Your cart was not changed, please try again.") from e
 
     _clear_cart(customer_id)
     return OrderRead(**record)

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import auth
 from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
-from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError
+from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError, OrderPersistenceError
 from app.schemas.account import AccountRead
 from app.schemas.order import OrderRead
 from app.services.account_service import get_account, require_owner
@@ -10,7 +10,8 @@ router = APIRouter()
 
 
 # US1 Checkout: turn the customer's active cart into a saved order.
-# Service errors are translated here: inactive customer -> 403, empty or invalid cart or no delivery address -> 400.
+# Service errors are translated here: inactive customer -> 403, empty or invalid cart or no delivery address -> 400,
+# order could not be saved -> 500.
 # The signed-in customer must be the owner of customer_id: no session -> 401, another customer -> 403.
 @router.post(
     "/customers/{customer_id}/checkout",
@@ -24,6 +25,7 @@ router = APIRouter()
         400: {"description": "Cart is empty, its restaurant or an item is unavailable or invalid, or the customer has no delivery address"},
         401: {"description": "Missing, invalid, or expired session"},
         403: {"description": "Customer account is deactivated, or customer_id belongs to another customer"},
+        500: {"description": "The order could not be saved; the cart is unchanged and no order was created"},
     },
 )
 def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.customer)) -> OrderRead:
@@ -40,8 +42,12 @@ def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.c
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+    except OrderPersistenceError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
     return order
-
 
 # US2 View one order: look up a saved order by its id.
 # No session -> 401, order does not exist -> 404, order belongs to another customer -> 403.

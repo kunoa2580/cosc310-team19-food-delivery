@@ -7,8 +7,7 @@ from app.services import order_service
 from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
 from app.services.menu_item_service import menu_service_delete, menu_service_update
 from app.services.restaurant_service import restaurant_service_update
-from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError
-
+from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError, OrderPersistenceError
 
 class FakeCartEnv:
     def __init__(self):
@@ -84,12 +83,33 @@ def test_checkout_clears_cart_only_after_order_is_saved(env, monkeypatch):
 
 def test_checkout_does_not_clear_cart_when_save_fails(env, monkeypatch):
     def save(record):
-        raise RuntimeError("disk error")
+        raise OSError("disk error")
 
     monkeypatch.setattr(order_service.order_repo, "order_repo_create", save)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(OrderPersistenceError):
         order_service_checkout(7)
     assert env.cleared == []
+
+
+def test_failed_save_leaves_no_order_and_next_order_gets_id_1(env, monkeypatch):
+    store = order_service.order_repo._store
+    real_save = store.save
+    state = {"fail": True}
+
+    def flaky_save(records):
+        if state["fail"]:
+            raise OSError("disk error")
+        real_save(records)
+
+    monkeypatch.setattr(store, "save", flaky_save)
+
+    with pytest.raises(OrderPersistenceError):
+        order_service_checkout(7)
+    assert order_service_get_by_customer(7) == []
+    assert env.cleared == []
+
+    state["fail"] = False
+    assert order_service_checkout(7).order_id == 1
 
 def test_checkout_empty_cart(env):
     env.cart = CheckoutCart(restaurant_id=1, items=[])
