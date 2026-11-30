@@ -7,6 +7,7 @@ from app.services import order_service
 class FakeCartEnv:
     def __init__(self):
         self.active = True
+        self.customer = ("Alice", "123 Main St")
         self.cart = CheckoutCart(
             restaurant_id=1,
             items=[CheckoutCartItem(item_id=2, quantity=2)],
@@ -33,6 +34,7 @@ def signed_in(client):
 def env(monkeypatch):
     fake = FakeCartEnv()
     monkeypatch.setattr(order_service, "_customer_is_active", lambda customer_id: fake.active)
+    monkeypatch.setattr(order_service, "_get_customer_details", lambda customer_id: fake.customer)
     monkeypatch.setattr(order_service, "_get_active_cart", lambda customer_id: fake.cart)
     monkeypatch.setattr(order_service, "_clear_cart", lambda customer_id: fake.cleared.append(customer_id))
     return fake
@@ -60,6 +62,12 @@ def test_order_route_checkout_empty_cart(client, env, signed_in):
     assert response.json()["detail"] == "Cannot check out an empty cart"
     assert env.cleared == []
 
+def test_order_route_checkout_without_delivery_address(client, env, signed_in):
+    env.customer = ("Alice", None)
+    response = client.post(f"/customers/{signed_in}/checkout")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Add a delivery address before checking out"
+    assert env.cleared == []
 
 def test_order_route_checkout_inactive_customer(client, env, signed_in):
     env.active = False
@@ -149,3 +157,5 @@ def test_order_route_get_by_customer_of_another_customer(client, env, signed_in)
     ).json()["id"]
     response = client.get(f"/customers/{other}/orders")
     assert response.status_code == 403
+
+

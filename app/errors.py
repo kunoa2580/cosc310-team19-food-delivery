@@ -49,3 +49,6 @@ class CustomerDeactivatedError(Exception):
 
 class ResourceInUseError(Exception):
     pass
+
+class CheckoutAddressMissingError(Exception):
+    pass
