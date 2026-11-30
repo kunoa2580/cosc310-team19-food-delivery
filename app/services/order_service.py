@@ -11,8 +11,6 @@ from app.errors import (
     CartNotFoundError,
     CheckoutAddressMissingError,
     CheckoutCustomerInactiveError,
-    CustomerDeactivatedError,
-    CustomerNotFoundError,
     EmptyCartError,
     InvalidCartError,
     MenuItemNotFoundError,
@@ -42,8 +40,6 @@ def _get_customer_details(customer_id: int) -> tuple[str, str | None]:
 def _get_active_cart(customer_id: int) -> CheckoutCart:
     try:
         cart = cart_service.cart_view_by_customer_service(customer_id)
-    except (CustomerNotFoundError, CustomerDeactivatedError):
-        raise CheckoutCustomerInactiveError(f"Customer {customer_id} is not active")
     except CartNotFoundError:
         raise EmptyCartError("Cannot check out an empty cart")
 

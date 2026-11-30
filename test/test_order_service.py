@@ -5,7 +5,7 @@ from app.schemas.menu_item import MenuItemUpdate
 from app.schemas.restaurant import RestaurantUpdate
 from app.services import order_service
 from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
-from app.services.menu_item_service import menu_service_update
+from app.services.menu_item_service import menu_service_delete, menu_service_update
 from app.services.restaurant_service import restaurant_service_update
 from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError
 
@@ -198,3 +198,48 @@ def test_checkout_without_delivery_address(env):
     assert env.cart_requested == []
     assert env.cleared == []
     assert order_service.order_repo.order_repo_get_by_id(1) is None
+
+def test_checkout_removed_item(env):
+    menu_service_delete(1, 2)
+    with pytest.raises(InvalidCartError):
+        order_service_checkout(7)
+    assert env.cleared == []
+    assert order_service.order_repo.order_repo_get_by_id(1) is None
+
+
+def test_checkout_unavailable_restaurant(env):
+    restaurant_service_update(1, RestaurantUpdate(availability=False))
+    with pytest.raises(InvalidCartError):
+        order_service_checkout(7)
+    assert env.cleared == []
+    assert order_service.order_repo.order_repo_get_by_id(1) is None
+
+
+def test_checkout_removed_restaurant(env):
+    env.cart = CheckoutCart(restaurant_id=999, items=[CheckoutCartItem(item_id=2, quantity=1)])
+    with pytest.raises(InvalidCartError):
+        order_service_checkout(7)
+    assert env.cleared == []
+    assert order_service.order_repo.order_repo_get_by_id(1) is None
+
+
+def test_checkout_total_is_rounded_to_two_decimals(env):
+    menu_service_update(1, 2, MenuItemUpdate(price=0.1))
+    env.cart = CheckoutCart(restaurant_id=1, items=[CheckoutCartItem(item_id=2, quantity=3)])
+    order = order_service_checkout(7)
+    assert order.total == 0.3
+
+
+def test_order_keeps_item_name_when_menu_item_is_renamed_later(env):
+    created = order_service_checkout(7)
+    menu_service_update(1, 2, MenuItemUpdate(name="Renamed Tea"))
+    order = order_service_get_by_id(created.order_id)
+    assert order.items[1].name == "Iced Peach Black Tea Lemonade"
+
+
+def test_order_stays_readable_when_restaurant_becomes_unavailable_later(env):
+    created = order_service_checkout(7)
+    restaurant_service_update(1, RestaurantUpdate(availability=False))
+    order = order_service_get_by_id(created.order_id)
+    assert order.restaurant_name == "Green Bowl Cafe"
+    assert order.total == created.total
