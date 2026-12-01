@@ -265,3 +265,27 @@ def test_order_route_status_unknown_status_value_gets_422(client, env, signed_in
     headers = staff_headers(client, "boss@example.com", "admin", [])
     response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "teleported"}, headers=headers)
     assert response.status_code == 422
+
+
+
+def test_order_route_get_by_id_restaurant_can_view_its_order(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "shop@example.com", "restaurant", [1])
+    response = client.get(f"/orders/{order['order_id']}", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == order
+
+
+def test_order_route_get_by_id_other_restaurant_gets_403(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "other@example.com", "restaurant", [2])
+    response = client.get(f"/orders/{order['order_id']}", headers=headers)
+    assert response.status_code == 403
+
+
+def test_order_route_get_by_id_admin_can_view_any_order(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "boss@example.com", "admin", [])
+    response = client.get(f"/orders/{order['order_id']}", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == order

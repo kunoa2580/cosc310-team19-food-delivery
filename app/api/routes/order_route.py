@@ -14,6 +14,13 @@ from app.services.account_service import Forbidden, get_account, require_owner
 router = APIRouter()
 
 
+
+# A restaurant account may only use orders of its own restaurants. Customers and admins are checked elsewhere.
+def _require_restaurant_access(account: AccountRead, order: OrderRead) -> None:
+    if account.role == "restaurant" and order.restaurant_id not in account.restaurant_ids:
+        raise Forbidden("This order belongs to another restaurant")
+
+    
 # US1 Checkout: turn the customer's active cart into a saved order.
 # Service errors are translated here: inactive customer -> 403, empty or invalid cart or no delivery address -> 400,
 # order could not be saved -> 500.
@@ -55,7 +62,8 @@ def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.c
     return order
 
 # US2 View one order: look up a saved order by its id.
-# No session -> 401, order does not exist -> 404, order belongs to another customer -> 403.
+# The owning customer, a restaurant account of the order's restaurant, or an admin may view it.
+# No session -> 401, order does not exist -> 404, another customer or another restaurant -> 403.
 @router.get(
     "/orders/{order_id}",
     status_code=status.HTTP_200_OK,
@@ -63,11 +71,11 @@ def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.c
     description="Returns the order as saved at checkout, with the item names and prices at that time.",
     responses={
         401: {"description": "Missing, invalid, or expired session"},
-        403: {"description": "The order belongs to another customer"},
+        403: {"description": "The order belongs to another customer or another restaurant"},
         404: {"description": "Order not found"},
     },
 )
-def order_route_get_by_id(order_id: int, account: AccountRead = Depends(auth.customer)) -> OrderRead:
+def order_route_get_by_id(order_id: int, account: AccountRead = Depends(auth.current_account)) -> OrderRead:
     try:
         order = order_service_get_by_id(order_id)
     except OrderNotFoundError as e:
@@ -75,7 +83,10 @@ def order_route_get_by_id(order_id: int, account: AccountRead = Depends(auth.cus
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e),
         )
-    require_owner(account, order.customer_id)
+    if account.role == "customer":
+        require_owner(account, order.customer_id)
+    else:
+        _require_restaurant_access(account, order)
     return order
 
 
@@ -130,8 +141,7 @@ def order_route_update_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e),
         )
-    if account.role == "restaurant" and order.restaurant_id not in account.restaurant_ids:
-        raise Forbidden("This order belongs to another restaurant")
+    _require_restaurant_access(account, order)
     try:
         return order_service_transition(order_id, payload.status)
     except InvalidOrderTransitionError as e:
