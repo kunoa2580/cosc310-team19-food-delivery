@@ -13,12 +13,27 @@ from app.errors import (
     CheckoutCustomerInactiveError,
     EmptyCartError,
     InvalidCartError,
+    InvalidOrderTransitionError,
     MenuItemNotFoundError,
     OrderNotFoundError,
     OrderPersistenceError,
     RestaurantNotFoundError,
     ResourceInUseError
 )
+
+# Order lifecycle: the order statuses and which status may follow which.
+# delivered and cancelled are final. out_for_delivery and delivered can only be set by the delivery workflow.
+ORDER_STATUSES = ("placed", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled")
+ALLOWED_TRANSITIONS = {
+    "placed": {"confirmed", "cancelled"},
+    "confirmed": {"preparing", "cancelled"},
+    "preparing": {"ready"},
+    "ready": {"out_for_delivery"},
+    "out_for_delivery": {"delivered"},
+    "delivered": set(),
+    "cancelled": set(),
+}
+DELIVERY_ONLY_STATUSES = {"out_for_delivery", "delivered"}
 
 order_repo = OrderRepository()
 cart_service = shopping_cart_service(ShoppingCartRepository())
@@ -153,3 +168,22 @@ def order_service_get_by_id(order_id: int) -> OrderRead:
 def order_service_get_by_customer(customer_id: int) -> list[OrderRead]:
     records = order_repo.order_repo_list_by_customer(customer_id)
     return [OrderRead(**record) for record in records]
+
+
+
+def order_service_transition(order_id: int, new_status: str, source: str = "staff") -> OrderRead:
+    order = order_repo.order_repo_get_by_id(order_id)
+    if order is None:
+        raise OrderNotFoundError(f"Order {order_id} was not found")
+
+    if new_status in DELIVERY_ONLY_STATUSES and source != "delivery":
+        raise InvalidOrderTransitionError(f"Status {new_status} can only be set by the delivery workflow")
+
+    current_status = order["status"]
+    if new_status not in ALLOWED_TRANSITIONS.get(current_status, set()):
+        raise InvalidOrderTransitionError(
+            f"Order {order_id} cannot change from {current_status} to {new_status}"
+        )
+
+    updated = order_repo.order_repo_update(order_id, {"status": new_status})
+    return OrderRead(**updated)

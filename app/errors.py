@@ -55,3 +55,6 @@ class CheckoutAddressMissingError(Exception):
 
 class OrderPersistenceError(Exception):
     pass
+
+class InvalidOrderTransitionError(Exception):
+    pass

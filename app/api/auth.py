@@ -42,5 +42,9 @@ def reject_customer_edit(
     if account.role == "customer":
         raise Forbidden("Customers cannot edit restaurant or menu information.")
 
+def restaurant_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
+    if account.role not in ("restaurant", "admin"):
+        raise Forbidden("Account does not have the required role")
+    return account
 
 

@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field
+from typing import Literal
 
+from pydantic import BaseModel, ConfigDict, Field
 
 class OrderItemRead(BaseModel):
     item_id: int
@@ -29,3 +30,13 @@ class CheckoutCart(BaseModel):
     restaurant_id: int
     items: list[CheckoutCartItem]
 
+
+
+OrderStatus = Literal[
+    "placed", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"
+]
+
+
+class OrderStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: OrderStatus
