@@ -23,7 +23,18 @@ class OrderRepository:
             if order["order_id"] == order_id:
                 return order
         return None
-
+    
+    # Order lifecycle: change fields of one saved order (used for status changes).
+    # Returns the updated order, or None if the id does not exist.
+    def order_repo_update(self, order_id: int, changes: dict) -> dict | None:
+        orders = self._store.load()
+        for order in orders:
+            if order["order_id"] == order_id:
+                order.update(changes)
+                self._store.save(orders)
+                return order
+        return None
+    
     # Compensation only: remove an order that was just saved, when clearing the cart failed afterwards.
     # Returns True if the order was removed, False if there was no such order.
     def order_repo_delete(self, order_id: int) -> bool:

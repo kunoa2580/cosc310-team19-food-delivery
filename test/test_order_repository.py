@@ -89,3 +89,19 @@ def test_order_repo_delete_unknown_id_returns_false():
     created = repo.order_repo_create(sample)
     assert repo.order_repo_delete(999) is False
     assert repo.order_repo_get_by_id(created["order_id"]) == created
+
+def test_order_repo_update_changes_only_that_order():
+    repo = OrderRepository()
+    first = repo.order_repo_create(sample)
+    second = repo.order_repo_create(sample)
+    updated = repo.order_repo_update(first["order_id"], {"status": "confirmed"})
+    assert updated["status"] == "confirmed"
+    assert repo.order_repo_get_by_id(first["order_id"])["status"] == "confirmed"
+    assert repo.order_repo_get_by_id(second["order_id"]) == second
+
+
+def test_order_repo_update_unknown_id_returns_none():
+    repo = OrderRepository()
+    created = repo.order_repo_create(sample)
+    assert repo.order_repo_update(999, {"status": "confirmed"}) is None
+    assert repo.order_repo_get_by_id(created["order_id"]) == created

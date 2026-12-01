@@ -4,10 +4,16 @@ from app.schemas.order import CheckoutCart, CheckoutCartItem
 from app.schemas.menu_item import MenuItemUpdate
 from app.schemas.restaurant import RestaurantUpdate
 from app.services import order_service
-from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
+from app.services.order_service import (
+    ORDER_STATUSES,
+    order_service_checkout,
+    order_service_get_by_id,
+    order_service_get_by_customer,
+    order_service_transition,
+)
 from app.services.menu_item_service import menu_service_delete, menu_service_update
 from app.services.restaurant_service import restaurant_service_update
-from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError, OrderPersistenceError
+from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, InvalidOrderTransitionError, OrderNotFoundError, OrderPersistenceError
 
 class FakeCartEnv:
     def __init__(self):
@@ -134,7 +140,7 @@ def test_checkout_reports_uncertain_outcome_when_order_removal_also_fails(env, m
     monkeypatch.setattr(order_service.order_repo, "order_repo_delete", broken_delete)
     with pytest.raises(OrderPersistenceError, match="uncertain"):
         order_service_checkout(7)
-        
+
 def test_checkout_empty_cart(env):
     env.cart = CheckoutCart(restaurant_id=1, items=[])
     with pytest.raises(EmptyCartError):
@@ -287,3 +293,68 @@ def test_order_stays_readable_when_restaurant_becomes_unavailable_later(env):
     order = order_service_get_by_id(created.order_id)
     assert order.restaurant_name == "Green Bowl Cafe"
     assert order.total == created.total
+
+
+
+
+# Order lifecycle: the allowed changes, written out here on purpose (not read from the service),
+# so a wrong entry in the service's table makes a test fail.
+EXPECTED_TRANSITIONS = {
+    "placed": {"confirmed", "cancelled"},
+    "confirmed": {"preparing", "cancelled"},
+    "preparing": {"ready"},
+    "ready": {"out_for_delivery"},
+    "out_for_delivery": {"delivered"},
+    "delivered": set(),
+    "cancelled": set(),
+}
+
+
+# Every (current status, new status) pair is checked.
+# source="delivery" is used so the table itself is tested, including the delivery-only statuses.
+@pytest.mark.parametrize("current", ORDER_STATUSES)
+@pytest.mark.parametrize("new", ORDER_STATUSES)
+def test_transition_follows_the_allowed_table(env, current, new):
+    order = order_service_checkout(7)
+    order_service.order_repo.order_repo_update(order.order_id, {"status": current})
+
+    if new in EXPECTED_TRANSITIONS[current]:
+        assert order_service_transition(order.order_id, new, source="delivery").status == new
+        assert order_service_get_by_id(order.order_id).status == new
+    else:
+        with pytest.raises(InvalidOrderTransitionError):
+            order_service_transition(order.order_id, new, source="delivery")
+        assert order_service_get_by_id(order.order_id).status == current
+
+
+def test_transition_staff_can_move_placed_to_confirmed(env):
+    order = order_service_checkout(7)
+    assert order_service_transition(order.order_id, "confirmed").status == "confirmed"
+
+
+@pytest.mark.parametrize("delivery_status", ["out_for_delivery", "delivered"])
+def test_transition_staff_cannot_set_delivery_only_status(env, delivery_status):
+    order = order_service_checkout(7)
+    order_service.order_repo.order_repo_update(order.order_id, {"status": "ready"})
+    with pytest.raises(InvalidOrderTransitionError):
+        order_service_transition(order.order_id, delivery_status)
+    assert order_service_get_by_id(order.order_id).status == "ready"
+
+
+def test_transition_delivery_can_move_ready_to_out_for_delivery_then_delivered(env):
+    order = order_service_checkout(7)
+    order_service.order_repo.order_repo_update(order.order_id, {"status": "ready"})
+    assert order_service_transition(order.order_id, "out_for_delivery", source="delivery").status == "out_for_delivery"
+    assert order_service_transition(order.order_id, "delivered", source="delivery").status == "delivered"
+
+
+def test_transition_unknown_status_is_rejected(env):
+    order = order_service_checkout(7)
+    with pytest.raises(InvalidOrderTransitionError):
+        order_service_transition(order.order_id, "teleported")
+    assert order_service_get_by_id(order.order_id).status == "placed"
+
+
+def test_transition_order_not_found(env):
+    with pytest.raises(OrderNotFoundError):
+        order_service_transition(999, "confirmed")
