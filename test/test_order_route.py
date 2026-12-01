@@ -1,6 +1,8 @@
 import pytest
 
 from app.schemas.order import CheckoutCart, CheckoutCartItem
+from app.schemas.account import Registration
+from app.services.account_service import create_account
 from app.services import order_service
 
 
@@ -182,3 +184,84 @@ def test_order_route_checkout_save_failure_returns_500_and_keeps_cart(client, en
     assert history.status_code == 200
     assert history.json() == []
 
+
+
+def staff_headers(client, email, role, restaurant_ids):
+    create_account(
+        Registration(name=email, email=email, password="correct-password"),
+        role=role,
+        restaurant_ids=restaurant_ids,
+    )
+    token = client.post(
+        "/auth/login", json={"email": email, "password": "correct-password"}
+    ).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_order_route_status_restaurant_can_confirm_its_order(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "shop@example.com", "restaurant", [1])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "confirmed"
+
+
+def test_order_route_status_admin_can_confirm_any_order(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "boss@example.com", "admin", [])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+
+
+def test_order_route_status_change_not_allowed_returns_409(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "shop@example.com", "restaurant", [1])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "ready"}, headers=headers)
+    assert response.status_code == 409
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "placed"
+
+
+def test_order_route_status_delivery_only_status_returns_409(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    order_service.order_repo.order_repo_update(order["order_id"], {"status": "ready"})
+    headers = staff_headers(client, "shop@example.com", "restaurant", [1])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "out_for_delivery"}, headers=headers)
+    assert response.status_code == 409
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "ready"
+
+
+def test_order_route_status_customer_gets_403(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"})
+    assert response.status_code == 403
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "placed"
+
+
+def test_order_route_status_other_restaurant_gets_403(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "other@example.com", "restaurant", [2])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"}, headers=headers)
+    assert response.status_code == 403
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "placed"
+
+
+def test_order_route_status_without_sign_in_gets_401(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    client.headers.pop("Authorization")
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"})
+    assert response.status_code == 401
+
+
+def test_order_route_status_unknown_order_gets_404(client, signed_in):
+    headers = staff_headers(client, "boss@example.com", "admin", [])
+    response = client.patch("/orders/999/status", json={"status": "confirmed"}, headers=headers)
+    assert response.status_code == 404
+
+
+def test_order_route_status_unknown_status_value_gets_422(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    headers = staff_headers(client, "boss@example.com", "admin", [])
+    response = client.patch(f"/orders/{order['order_id']}/status", json={"status": "teleported"}, headers=headers)
+    assert response.status_code == 422

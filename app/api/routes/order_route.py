@@ -1,10 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import auth
-from app.services.order_service import order_service_checkout, order_service_get_by_id, order_service_get_by_customer
-from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, OrderNotFoundError, OrderPersistenceError
+from app.services.order_service import (
+    order_service_checkout,
+    order_service_get_by_id,
+    order_service_get_by_customer,
+    order_service_transition,
+)
+from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, InvalidOrderTransitionError, OrderNotFoundError, OrderPersistenceError
 from app.schemas.account import AccountRead
-from app.schemas.order import OrderRead
-from app.services.account_service import get_account, require_owner
+from app.schemas.order import OrderRead, OrderStatusUpdate
+from app.services.account_service import Forbidden, get_account, require_owner
 
 router = APIRouter()
 
@@ -91,3 +96,46 @@ def order_route_get_by_customer(customer_id: int, account: AccountRead = Depends
     get_account(customer_id)
     require_owner(account, customer_id)
     return order_service_get_by_customer(customer_id)
+
+
+
+
+# Order lifecycle: a restaurant account (for its own restaurants) or an admin moves an order to its next status.
+# No session -> 401, customer or another restaurant -> 403, order does not exist -> 404,
+# change not allowed (or a status only the delivery workflow may set) -> 409, unknown status value -> 422.
+@router.patch(
+    "/orders/{order_id}/status",
+    status_code=status.HTTP_200_OK,
+    summary="Change the status of an order",
+    description=(
+        "Moves the order to the next status. Allowed changes: placed to confirmed, confirmed to preparing, "
+        "preparing to ready. out_for_delivery and delivered are set only by the delivery workflow."
+    ),
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The account is a customer, or the order belongs to another restaurant"},
+        404: {"description": "Order not found"},
+        409: {"description": "The change is not allowed from the order's current status"},
+    },
+)
+def order_route_update_status(
+    order_id: int,
+    payload: OrderStatusUpdate,
+    account: AccountRead = Depends(auth.restaurant_or_admin),
+) -> OrderRead:
+    try:
+        order = order_service_get_by_id(order_id)
+    except OrderNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+    if account.role == "restaurant" and order.restaurant_id not in account.restaurant_ids:
+        raise Forbidden("This order belongs to another restaurant")
+    try:
+        return order_service_transition(order_id, payload.status)
+    except InvalidOrderTransitionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e),
+        )
