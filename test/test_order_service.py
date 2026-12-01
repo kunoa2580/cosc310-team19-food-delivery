@@ -4,8 +4,10 @@ from app.schemas.order import CheckoutCart, CheckoutCartItem
 from app.schemas.menu_item import MenuItemUpdate
 from app.schemas.restaurant import RestaurantUpdate
 from app.services import order_service
+from app.services.account_service import Forbidden
 from app.services.order_service import (
     ORDER_STATUSES,
+    order_service_cancel,
     order_service_checkout,
     order_service_get_by_id,
     order_service_get_by_customer,
@@ -358,3 +360,50 @@ def test_transition_unknown_status_is_rejected(env):
 def test_transition_order_not_found(env):
     with pytest.raises(OrderNotFoundError):
         order_service_transition(999, "confirmed")
+
+
+
+# Cancel: only placed and confirmed orders can be cancelled by their customer.
+@pytest.mark.parametrize("status", ORDER_STATUSES)
+def test_cancel_works_only_for_placed_and_confirmed(env, status):
+    order = order_service_checkout(7)
+    order_service.order_repo.order_repo_update(order.order_id, {"status": status})
+
+    if status in ("placed", "confirmed"):
+        assert order_service_cancel(order.order_id, 7).status == "cancelled"
+        assert order_service_get_by_id(order.order_id).status == "cancelled"
+    else:
+        with pytest.raises(InvalidOrderTransitionError):
+            order_service_cancel(order.order_id, 7)
+        assert order_service_get_by_id(order.order_id).status == status
+
+
+def test_cancel_another_customers_order_is_forbidden(env):
+    order = order_service_checkout(7)
+    with pytest.raises(Forbidden):
+        order_service_cancel(order.order_id, 8)
+    assert order_service_get_by_id(order.order_id).status == "placed"
+
+
+def test_cancel_order_not_found(env):
+    with pytest.raises(OrderNotFoundError):
+        order_service_cancel(999, 7)
+
+
+def test_cancelled_order_keeps_its_snapshot_and_stays_in_history(env):
+    before = order_service_checkout(7)
+    order_service_cancel(before.order_id, 7)
+
+    after = order_service_get_by_id(before.order_id)
+    assert after.status == "cancelled"
+    assert after.model_dump(exclude={"status"}) == before.model_dump(exclude={"status"})
+    assert [o.order_id for o in order_service_get_by_customer(7)] == [before.order_id]
+
+
+def test_cancelled_order_cannot_change_again(env):
+    order = order_service_checkout(7)
+    order_service_cancel(order.order_id, 7)
+    with pytest.raises(InvalidOrderTransitionError):
+        order_service_transition(order.order_id, "confirmed")
+    with pytest.raises(InvalidOrderTransitionError):
+        order_service_cancel(order.order_id, 7)

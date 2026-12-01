@@ -187,3 +187,16 @@ def order_service_transition(order_id: int, new_status: str, source: str = "staf
 
     updated = order_repo.order_repo_update(order_id, {"status": new_status})
     return OrderRead(**updated)
+
+
+
+# Order lifecycle: a customer cancels their own order. Only placed and confirmed orders can be cancelled,
+# because the transition table does not allow cancelled from any later status.
+# Raises OrderNotFoundError, Forbidden (another customer's order) or InvalidOrderTransitionError.
+def order_service_cancel(order_id: int, customer_id: int) -> OrderRead:
+    order = order_repo.order_repo_get_by_id(order_id)
+    if order is None:
+        raise OrderNotFoundError(f"Order {order_id} was not found")
+    if order["customer_id"] != customer_id:
+        raise Forbidden("This resource belongs to another customer")
+    return order_service_transition(order_id, "cancelled")
