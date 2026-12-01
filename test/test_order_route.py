@@ -289,3 +289,58 @@ def test_order_route_get_by_id_admin_can_view_any_order(client, env, signed_in):
     response = client.get(f"/orders/{order['order_id']}", headers=headers)
     assert response.status_code == 200
     assert response.json() == order
+
+
+
+
+def test_order_route_cancel_placed_order(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    response = client.post(f"/orders/{order['order_id']}/cancel")
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("status", ["preparing", "ready", "out_for_delivery", "delivered", "cancelled"])
+def test_order_route_cancel_ineligible_order_returns_409(client, env, signed_in, status):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    order_service.order_repo.order_repo_update(order["order_id"], {"status": status})
+    response = client.post(f"/orders/{order['order_id']}/cancel")
+    assert response.status_code == 409
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == status
+
+
+def test_order_route_cancel_another_customers_order_returns_403(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    client.post(
+        "/customers",
+        json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
+    )
+    token = client.post(
+        "/auth/login",
+        json={"email": "bob@example.com", "password": "correct-password"},
+    ).json()["access_token"]
+    client.headers["Authorization"] = f"Bearer {token}"
+    response = client.post(f"/orders/{order['order_id']}/cancel")
+    assert response.status_code == 403
+    admin = staff_headers(client, "boss@example.com", "admin", [])
+    assert client.get(f"/orders/{order['order_id']}", headers=admin).json()["status"] == "placed"
+
+
+def test_order_route_cancel_without_sign_in_returns_401(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    client.headers.pop("Authorization")
+    response = client.post(f"/orders/{order['order_id']}/cancel")
+    assert response.status_code == 401
+
+
+def test_order_route_cancel_unknown_order_returns_404(client, signed_in):
+    response = client.post("/orders/999/cancel")
+    assert response.status_code == 404
+
+
+def test_order_route_cancelled_order_is_still_returned_with_its_snapshot(client, env, signed_in):
+    order = client.post(f"/customers/{signed_in}/checkout").json()
+    client.post(f"/orders/{order['order_id']}/cancel")
+    cancelled = {**order, "status": "cancelled"}
+    assert client.get(f"/orders/{order['order_id']}").json() == cancelled
+    assert client.get(f"/customers/{signed_in}/orders").json() == [cancelled]

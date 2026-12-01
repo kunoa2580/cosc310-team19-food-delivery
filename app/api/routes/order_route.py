@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import auth
 from app.services.order_service import (
+    order_service_cancel,
     order_service_checkout,
     order_service_get_by_id,
     order_service_get_by_customer,
@@ -144,6 +145,37 @@ def order_route_update_status(
     _require_restaurant_access(account, order)
     try:
         return order_service_transition(order_id, payload.status)
+    except InvalidOrderTransitionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e),
+        )
+
+    
+
+# Order lifecycle: the customer cancels their own order while it is still placed or confirmed.
+# No session -> 401, another customer's order -> 403, order does not exist -> 404,
+# the order can no longer be cancelled (or is already cancelled) -> 409.
+@router.post(
+    "/orders/{order_id}/cancel",
+    status_code=status.HTTP_200_OK,
+    summary="Cancel an order",
+    description="Cancels the customer's own order. Only orders that are placed or confirmed can be cancelled.",
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The order belongs to another customer"},
+        404: {"description": "Order not found"},
+        409: {"description": "The order can no longer be cancelled"},
+    },
+)
+def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.customer)) -> OrderRead:
+    try:
+        return order_service_cancel(order_id, account.id)
+    except OrderNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
     except InvalidOrderTransitionError as e:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
