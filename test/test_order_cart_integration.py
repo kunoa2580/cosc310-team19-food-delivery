@@ -6,9 +6,10 @@ from fastapi.testclient import TestClient
 from app.errors import InvalidCartError
 from app.main import create_local_demo_app
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
+from app.schemas.account import Registration
 from app.schemas.menu_item import MenuItemUpdate
 from app.services import order_service
-from app.services.account_service import update_customer
+from app.services.account_service import create_account, update_customer
 from app.services.menu_item_service import menu_service_update
 
 
@@ -209,5 +210,57 @@ def test_Lucas_Liu_integration_test(client):
         other_history = other_client.get(f"/customers/{other_id}/orders")
         assert other_history.status_code == 200
         assert other_history.json() == []
+
+
+        
+
+def restaurant_headers(client, restaurant_ids=(1,)):
+    create_account(
+        Registration(name="Shop", email="shop@example.com", password="correct-password"),
+        role="restaurant",
+        restaurant_ids=list(restaurant_ids),
+    )
+    token = client.post(
+        "/auth/login", json={"email": "shop@example.com", "password": "correct-password"}
+    ).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+# Checkout with the real cart -> cancel while still placed -> the order stays readable with its snapshot,
+# stays in the history, and cannot be changed any more.
+def test_customer_cancels_a_placed_order_and_it_stays_readable(client):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    order = client.post(f"/customers/{customer_id}/checkout").json()
+
+    response = client.post(f"/orders/{order['order_id']}/cancel")
+    assert response.status_code == 200
+    cancelled = {**order, "status": "cancelled"}
+    assert response.json() == cancelled
+    assert client.get(f"/orders/{order['order_id']}").json() == cancelled
+    assert client.get(f"/customers/{customer_id}/orders").json() == [cancelled]
+
+    headers = restaurant_headers(client)
+    again = client.patch(f"/orders/{order['order_id']}/status", json={"status": "confirmed"}, headers=headers)
+    assert again.status_code == 409
+
+
+# Checkout -> the restaurant confirms and starts preparing -> the customer can no longer cancel,
+# and the restaurant cannot set a delivery-only status.
+def test_order_cannot_be_cancelled_once_the_restaurant_is_preparing_it(client):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    order = client.post(f"/customers/{customer_id}/checkout").json()
+    order_url = f"/orders/{order['order_id']}"
+
+    headers = restaurant_headers(client)
+    for next_status in ("confirmed", "preparing"):
+        response = client.patch(f"{order_url}/status", json={"status": next_status}, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["status"] == next_status
+
+    assert client.post(f"{order_url}/cancel").status_code == 409
+    assert client.patch(f"{order_url}/status", json={"status": "delivered"}, headers=headers).status_code == 409
+    assert client.get(order_url).json()["status"] == "preparing"
 
 
