@@ -15,6 +15,7 @@ from app.errors import (
     InvalidCartError,
     MenuItemNotFoundError,
     OrderNotFoundError,
+    OrderPersistenceError,
     RestaurantNotFoundError,
     ResourceInUseError
 )
@@ -103,21 +104,40 @@ def order_service_checkout(customer_id: int) -> OrderRead:
         )
 
     total = round(sum(line.unit_price * line.quantity for line in lines), 2)
-    record = order_repo.order_repo_create(
-        {
-            "customer_id": customer_id,
-            "restaurant_id": cart.restaurant_id,
-            "restaurant_name": restaurant.name,
-            "items": [line.model_dump() for line in lines],
-            "total": total,
-            "status": "placed",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "customer_name": customer_name,
-            "delivery_address": delivery_address, 
-        }
-    )
+    # If saving fails for any reason, report one clear error. Nothing below runs,
+    # so the cart is not cleared and no order is returned.
+    try:
+        record = order_repo.order_repo_create(
+            {
+                "customer_id": customer_id,
+                "restaurant_id": cart.restaurant_id,
+                "restaurant_name": restaurant.name,
+                "items": [line.model_dump() for line in lines],
+                "total": total,
+                "status": "placed",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "customer_name": customer_name,
+                "delivery_address": delivery_address,
+            }
+        )
+    except Exception as e:
+        raise OrderPersistenceError("Could not save the order. Your cart was not changed, please try again.") from e
 
-    _clear_cart(customer_id)
+    # The order is saved but the cart could not be cleared. Remove the order again,
+    # so the customer is not left with both a saved order and a full cart (a double order).
+    try:
+        _clear_cart(customer_id)
+    except Exception as clear_error:
+        try:
+            order_repo.order_repo_delete(record["order_id"])
+        except Exception as delete_error:
+            raise OrderPersistenceError(
+                "The order was saved but the cart could not be cleared, and the order could not be removed. "
+                "The outcome is uncertain: please check your order history before trying again."
+            ) from delete_error
+        raise OrderPersistenceError(
+            "Could not clear the cart, so the order was not placed. Your cart was not changed, please try again."
+        ) from clear_error
     return OrderRead(**record)
 
 

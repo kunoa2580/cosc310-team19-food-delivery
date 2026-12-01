@@ -52,3 +52,6 @@ class ResourceInUseError(Exception):
 
 class CheckoutAddressMissingError(Exception):
     pass
+
+class OrderPersistenceError(Exception):
+    pass
