@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status, Depends
-from app.api.auth import reject_customer_edit
+# from app.api.auth import reject_customer_edit
+from app.api.auth import administrator, require_restaurant_editor
 from app.services.restaurant_service import (
     restaurant_service_create,
     restaurant_service_list,
@@ -45,10 +46,10 @@ def restaurant_route_get_list() -> list[RestaurantRead]:
         "", 
         response_model=RestaurantRead,
         status_code=status.HTTP_201_CREATED,
-        dependencies=[Depends(reject_customer_edit)],
+        dependencies=[Depends(administrator)],
         responses={
             401: {"description": "Sign-in required"},
-            403: {"description": "Customers cannot edit restaurant or menu information"},
+            403: {"description": "Admin access required"}
         })
 def restaurant_route_create(new_restaurant: RestaurantCreate) -> RestaurantRead:
     try:
@@ -65,10 +66,10 @@ def restaurant_route_create(new_restaurant: RestaurantCreate) -> RestaurantRead:
     "/{restaurant_id}",
     response_model=RestaurantRead,
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(reject_customer_edit)],
+    dependencies=[Depends(require_restaurant_editor)],
     responses={
         401: {"description": "Sign-in required"},
-        403: {"description": "Customers cannot edit restaurant or menu information"},
+        403: {"description": "Account does not manage this restaurant"}
     }
 )
 def restaurant_route_update(restaurant_id: int, updates: RestaurantUpdate) -> RestaurantRead:
@@ -127,10 +128,10 @@ def restaurant_route_get_by_id(restaurant_id: int) -> RestaurantRead:
 @router.delete(
         "/{restaurant_id}",
         status_code = status.HTTP_204_NO_CONTENT,
-        dependencies=[Depends(reject_customer_edit)],
+        dependencies=[Depends(administrator)],
         responses={
             401: {"description": "Sign-in required"},
-            403: {"description": "Customers cannot edit restaurant or menu information"},
+            403: {"description": "Admin access required"},
             409: {"description": "Restaurant is still in use and cannot be deleted"},
         }
         )

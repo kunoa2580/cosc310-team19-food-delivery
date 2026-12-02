@@ -10,7 +10,7 @@ from app.services.menu_item_service import (
 )
 from app.errors import MenuItemNotFoundError, DuplicateMenuItemError, InvalidMenuItemUpdateError, MenuItemRestaurantNotFoundError, ResourceInUseError
 from app.schemas.menu_item import MenuItemUpdate, MenuItemCreate, MenuItemRead, MenuItemPreview
-from app.schemas.account import AccountRead
+
 
 
 router = APIRouter(prefix="/restaurant")

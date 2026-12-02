@@ -1,5 +1,6 @@
 from fastapi import Depends, FastAPI
-from app.api.auth import current_account, customer, administrator, delivery_manager, delivery_or_admin
+# from app.api.auth import current_account, customer, administrator, delivery_manager, delivery_or_admin
+from app.api.auth import current_account, customer, delivery_or_admin
 from app.api.routes import (
     account_route, restaurant_route, menu_item_route,
     order_route, shopping_cart_route, delivery_route, report_route,

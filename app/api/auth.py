@@ -37,11 +37,11 @@ def administrator(account: AccountRead = Depends(current_account)) -> AccountRea
     require_role(account, "admin")
     return account
 
-def reject_customer_edit(
-    account: AccountRead = Depends(current_account),
-) -> None:
-    if account.role == "customer":
-        raise Forbidden("Customers cannot edit restaurant or menu information.")
+# def reject_customer_edit(
+#     account: AccountRead = Depends(current_account),
+# ) -> None:
+#     if account.role == "customer":
+#         raise Forbidden("Customers cannot edit restaurant or menu information.")
 
 def restaurant_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
     if account.role not in ("restaurant", "admin"):
@@ -72,9 +72,6 @@ def require_menu_editor(
     require_restaurant_access(account, restaurant_id)
 
 # did not use yet 
-def delivery_manager(account: AccountRead = Depends(current_account)) -> AccountRead:
-    require_role(account, "delivery")
-    return account
 
 def delivery_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
     if account.role not in ("delivery", "admin"):

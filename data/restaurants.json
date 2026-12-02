@@ -1,19 +1,19 @@
 [
   {
     "id": 1,
-    "name": "Green Bowl Cafe",
+    "name": "Green Bowl Cafe ed ad",
     "address": "123 Main Street, Vancouver, BC",
     "phone_number": "604-555-0101",
     "email": "hello@greenbowlcafe.com",
     "website": "https://greenbowlcafe.com",
     "cuisine_type": "Healthy / Cafe",
     "opening_hours": "Mon-Sun: 8:00 AM - 9:00 PM",
-    "rating": 4.7,
+    "rating": 4.95,
     "availability": true
   },
   {
     "id": 2,
-    "name": "Cedar & Co.",
+    "name": "Cedar & Co. ed2",
     "address": "45 Oak Avenue, Burnaby, BC",
     "phone_number": "604-555-0102",
     "email": "contact@cedarco.ca",
