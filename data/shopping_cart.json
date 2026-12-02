@@ -1,2 +1,8 @@
 [
+  {
+    "cart_id": 1,
+    "customer_id": 2,
+    "items": [],
+    "checkout_status": false
+  }
 ]

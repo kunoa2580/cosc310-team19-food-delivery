@@ -1,6 +1,7 @@
 """HTTP adapters for shared account policies and opaque bearer sessions."""
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from app.schemas import account
 from app.schemas.account import AccountRead
 from app.services.account_service import (
     ACCOUNT_DEACTIVATED_MESSAGE, Forbidden, Unauthenticated, AccountNotFound, get_account, require_role,
@@ -47,4 +48,30 @@ def restaurant_or_admin(account: AccountRead = Depends(current_account)) -> Acco
         raise Forbidden("Account does not have the required role")
     return account
 
+# restaurant owner could only access their own restaurant, admin could access any restaurant
+def require_restaurant_access(account: AccountRead, restaurant_id: int) -> None:
+    if account.role == "admin":
+        return
+    if account.role == "restaurant" and restaurant_id in account.restaurant_ids:
+        return
+    raise Forbidden("You do not manage this restaurant.")
 
+
+def require_restaurant_editor(
+    restaurant_id: int,
+    account: AccountRead = Depends(restaurant_or_admin),
+) -> AccountRead:
+    require_restaurant_access(account, restaurant_id)
+    return account
+
+
+def require_menu_editor(
+    restaurant_id: int,
+    account: AccountRead = Depends(restaurant_or_admin),
+) -> None:
+    require_restaurant_access(account, restaurant_id)
+
+
+def delivery_manager(account: AccountRead = Depends(current_account)) -> AccountRead:
+    require_role(account, "delivery")
+    return account
