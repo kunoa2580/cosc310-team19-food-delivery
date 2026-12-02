@@ -71,7 +71,7 @@ def require_menu_editor(
 ) -> None:
     require_restaurant_access(account, restaurant_id)
 
-
+# no use yet 
 def delivery_manager(account: AccountRead = Depends(current_account)) -> AccountRead:
     require_role(account, "delivery")
     return account
