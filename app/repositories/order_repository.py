@@ -60,3 +60,6 @@ class OrderRepository:
             ):
                 return True
         return False
+
+    def order_repo_list_all(self) -> list[dict]:
+        return self._store.load()

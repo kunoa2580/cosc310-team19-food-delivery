@@ -51,6 +51,7 @@ function showView(id) {
     element("restaurant-actions").hidden = !canEditRestaurant;
     element("new-menu-item").hidden = !canEditMenu();
     element("menu-editor").hidden = !canEditMenu();
+    element("open-reports").hidden = !canViewReports() || id === "reports-view";
 }
 
 // Handles FastAPI string errors, Pydantic's error list, and empty DELETE responses.
@@ -502,6 +503,7 @@ function clearAccount() {
     renderCart();
     renderOrder(null);
     showView("login-view");
+    element("open-reports").hidden = true;
 }
 bindClick("sign-out", async function () {
     await api("/auth/logout", "POST");
@@ -635,3 +637,67 @@ async function checkout() {
     renderOrder(order);
     await loadCart();
 }
+
+
+function canViewReports() {
+    return account?.role === "restaurant" || account?.role === "admin" || account?.role === "delivery";
+}
+
+function reportTable(headers, rows) {
+    const table = document.createElement("table");
+    const head = document.createElement("tr");
+    headers.forEach(function (header) { head.appendChild(textNode("th", header)); });
+    table.appendChild(head);
+    if (rows.length === 0) {
+        const line = document.createElement("tr");
+        const cell = textNode("td", "No data yet");
+        cell.colSpan = headers.length;
+        line.appendChild(cell);
+        table.appendChild(line);
+        return table;
+    }
+    rows.forEach(function (row) {
+        const line = document.createElement("tr");
+        row.forEach(function (value) { line.appendChild(textNode("td", value)); });
+        table.appendChild(line);
+    });
+    return table;
+}
+
+async function showReports() {
+    const container = element("reports-content");
+    container.replaceChildren();
+
+    const revenue = await api("/reports/revenue");
+    container.append(
+        textNode("h2", "Revenue by restaurant"),
+        reportTable(["Restaurant", "Revenue (CAD)"], revenue.map(function (row) {
+            return [row.restaurant_id, "$" + row.revenue.toFixed(2)];
+        }))
+    );
+
+    const items = await api("/reports/popular-items");
+    container.append(
+        textNode("h2", "Most ordered items"),
+        reportTable(["Restaurant", "Item id", "Name", "Units ordered"], items.map(function (row) {
+            return [row.restaurant_id, row.item_id, row.name, row.quantity_ordered];
+        }))
+    );
+
+    // /reports/order-status is delivery_or_admin, so a restaurant account would get 403
+    if (account?.role === "admin" || account?.role === "delivery") {
+        const statuses = await api("/reports/order-status");
+        container.append(
+            textNode("h2", "Orders by status"),
+            reportTable(["Status", "Orders"], statuses.map(function (row) {
+                return [row.status, row.count];
+            }))
+        );
+    }
+    showView("reports-view");
+}
+
+bindClick("open-reports", showReports);
+bindClick("back-from-reports", function () {
+    return canManageRestaurants() ? browseManagement() : browseRestaurants();
+});
