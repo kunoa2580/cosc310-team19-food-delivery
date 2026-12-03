@@ -7,10 +7,31 @@ from app.services.order_service import (
     order_service_get_by_customer,
     order_service_transition,
 )
-from app.errors import CheckoutAddressMissingError, CheckoutCustomerInactiveError, EmptyCartError, InvalidCartError, InvalidOrderTransitionError, OrderNotFoundError, OrderPersistenceError
+from app.errors import (
+    CheckoutAddressMissingError,
+    CheckoutCustomerInactiveError,
+    DeliveryConflictError,
+    EmptyCartError,
+    InvalidCartError,
+    InvalidOrderTransitionError,
+    OrderNotFoundError,
+    OrderPersistenceError,
+)
 from app.schemas.account import AccountRead
+from app.schemas.delivery import (
+    DeliveryDriverAssignment,
+    DeliveryRead,
+    DeliveryStatusRead,
+    DeliveryStatusUpdate,
+)
 from app.schemas.order import OrderRead, OrderStatusUpdate
 from app.services.account_service import Forbidden, get_account, require_owner
+from app.services.delivery_service import (
+    delivery_service_assign_driver,
+    delivery_service_create,
+    delivery_service_get,
+    delivery_service_update_status,
+)
 
 router = APIRouter()
 
@@ -181,3 +202,84 @@ def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.custom
             status_code=status.HTTP_409_CONFLICT,
             detail=str(e),
         )
+
+
+@router.post(
+    "/orders/{order_id}/delivery",
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a delivery for a ready order",
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The account cannot manage this order"},
+        404: {"description": "Order not found"},
+        409: {"description": "The order is not ready or already has a delivery"},
+        500: {"description": "The delivery could not be saved"},
+    },
+)
+def order_route_create_delivery(
+    order_id: int, account: AccountRead = Depends(auth.restaurant_or_admin)
+) -> DeliveryRead:
+    try:
+        order = order_service_get_by_id(order_id)
+        # A manager may create deliveries only for orders from their own restaurants.
+        _require_restaurant_access(account, order)
+        return delivery_service_create(order_id)
+    except OrderNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    except DeliveryConflictError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except OrderPersistenceError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(error)) from error
+
+
+@router.get(
+    "/orders/{order_id}/delivery",
+    summary="Get delivery progress for an order",
+    description="Returns null until a delivery is created. Driver and address details are returned to staff only.",
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The account cannot access this order"},
+        404: {"description": "Order not found"},
+    },
+)
+def order_route_get_delivery(
+    order: OrderRead = Depends(order_route_get_by_id),
+    account: AccountRead = Depends(auth.current_account),
+) -> DeliveryRead | DeliveryStatusRead | None:
+    delivery = delivery_service_get(order.order_id)
+    if delivery is not None and account.role == "customer":
+        return DeliveryStatusRead(
+            delivery_id=delivery.delivery_id,
+            order_id=delivery.order_id,
+            status=delivery.status,
+        )
+    return delivery
+
+
+@router.patch(
+    "/orders/{order_id}/delivery",
+    dependencies=[Depends(auth.restaurant_or_admin)],
+    summary="Assign a driver or advance a delivery",
+    description="Send a driver_name before dispatch, or set status to out_for_delivery or completed.",
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The account cannot manage this order"},
+        404: {"description": "Order not found"},
+        409: {"description": "No delivery exists, a driver is missing, or the requested change is ineligible"},
+        500: {"description": "The delivery change could not be saved"},
+    },
+)
+def order_route_update_delivery(
+    payload: DeliveryDriverAssignment | DeliveryStatusUpdate,
+    order: OrderRead = Depends(order_route_get_by_id),
+) -> DeliveryRead:
+    try:
+        if isinstance(payload, DeliveryDriverAssignment):
+            return delivery_service_assign_driver(order.order_id, payload.driver_name)
+        return delivery_service_update_status(order.order_id, payload.status)
+    except OrderNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    except (DeliveryConflictError, InvalidOrderTransitionError) as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except OrderPersistenceError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(error)) from error

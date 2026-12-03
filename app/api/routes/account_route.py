@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Response
 from app.api.auth import current_account, customer, session_token
 from app.schemas.account import AccountRead, Registration, Login, ProfileUpdate, AddressUpdate
-from app.schemas.account import LoginRead, SessionRead
+from app.schemas.account import LoginRead, PublicRegistration, SessionRead
 from app.services import account_service as service
 from app.services.session_service import sessions, SESSION_SECONDS
 
@@ -18,6 +18,18 @@ router = APIRouter(tags=["Accounts"], responses={
              summary="Register a customer; role is always customer")
 def register(body: Registration) -> AccountRead:
     return service.register(body)
+
+
+@router.post(
+    "/auth/register",
+    response_model=AccountRead,
+    status_code=201,
+    responses={409: {"description": "User ID is already registered"}},
+    summary="Register a customer, restaurant, or admin account",
+    description="Creates an account with the selected role. Restaurant assignments are managed separately.",
+)
+def register_public_account(body: PublicRegistration) -> AccountRead:
+    return service.create_account(body, role=body.role)
 
 
 @router.post("/auth/login", response_model=LoginRead, summary="Sign in and receive an opaque bearer session token")

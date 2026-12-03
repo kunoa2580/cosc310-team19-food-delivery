@@ -153,3 +153,21 @@ def test_deactivation_revokes_all_sessions_and_preserves_identity(visitor):
     assert AccountRepository().get(account_id) is not None
 
 
+@pytest.mark.parametrize("role", ["customer", "restaurant", "admin"])
+def test_public_registration_persists_the_selected_role(visitor, role):
+    payload = {
+        "name": "New Account",
+        "email": f"{role}-demo",
+        "password": "correct-password",
+        "role": role,
+    }
+    result = visitor.post("/auth/register", json=payload)
+    assert result.status_code == 201
+    account = result.json()
+    assert account["role"] == role
+    assert account["restaurant_ids"] == []
+    assert "password" not in account
+    assert AccountRepository().get(account["id"])["role"] == role
+    assert sign_in(visitor, f"{role}-demo").json()["account"] == account
+
+

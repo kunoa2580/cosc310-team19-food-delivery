@@ -200,3 +200,15 @@ def order_service_cancel(order_id: int, customer_id: int) -> OrderRead:
     if order["customer_id"] != customer_id:
         raise Forbidden("This resource belongs to another customer")
     return order_service_transition(order_id, "cancelled")
+
+
+def order_service_transition_with_delivery(order: dict, new_status: str, delivery: dict) -> None:
+    current_status = order["status"]
+    order_id = order["order_id"]
+    if new_status not in DELIVERY_ONLY_STATUSES or new_status not in ALLOWED_TRANSITIONS.get(current_status, set()):
+        raise InvalidOrderTransitionError(f"Order {order_id} cannot change from {current_status} to {new_status}")
+
+    # A single repository update keeps the order and delivery states together on disk.
+    updated = order_repo.order_repo_update(order_id, {"status": new_status, "delivery": delivery})
+    if updated is None:
+        raise OrderNotFoundError(f"Order {order_id} was not found")

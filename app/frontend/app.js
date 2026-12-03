@@ -419,17 +419,19 @@ function displayAccount(value) {
     element("address-form").elements.delivery_address.value = account?.delivery_address || "";
 }
 
-element("account-register").addEventListener("submit", function (event) {
+function registerSelectedAccount(event) {
     event.preventDefault();
     run(async function () {
         const registration = Object.fromEntries(new FormData(event.target));
-        await api("/customers", "POST", registration);
+        await api("/auth/register", "POST", registration);
         event.target.reset();
         element("registration-panel").open = false;
         element("account-login").elements.email.value = registration.email;
         showNotice("Account created. Sign in above.");
     });
-});
+}
+
+element("account-register").addEventListener("submit", registerSelectedAccount);
 
 async function signIn(credentials) {
     await showSignedInAccount(await api("/auth/login", "POST", credentials));
