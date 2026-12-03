@@ -4,7 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.errors import InvalidCartError
-from app.main import create_local_demo_app
+from app.main import create_app, create_local_demo_app
+from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.schemas.account import Registration
 from app.schemas.menu_item import MenuItemUpdate
@@ -262,5 +263,46 @@ def test_order_cannot_be_cancelled_once_the_restaurant_is_preparing_it(client):
     assert client.post(f"{order_url}/cancel").status_code == 409
     assert client.patch(f"{order_url}/status", json={"status": "delivered"}, headers=headers).status_code == 409
     assert client.get(order_url).json()["status"] == "preparing"
+
+
+def test_delivery_fulfillment_preserves_the_checkout_snapshot(client, tmp_path):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    checkout = client.post(f"/customers/{customer_id}/checkout")
+    assert checkout.status_code == 201
+    original = checkout.json()
+    order_path = f"/orders/{original['order_id']}"
+    delivery_path = f"{order_path}/delivery"
+    assert client.put("/customers/me/address", json={"delivery_address": "456 New St"}).status_code == 200
+
+    manager = restaurant_headers(client)
+    for status in ("confirmed", "preparing", "ready"):
+        assert client.patch(f"{order_path}/status", json={"status": status}, headers=manager).status_code == 200
+    assert client.post(delivery_path, headers=manager).status_code == 201
+
+    assignment = client.patch(delivery_path, json={"driver_name": "Alex"}, headers=manager)
+    assert assignment.status_code == 200
+    assert assignment.json()["delivery_address"] == original["delivery_address"]
+    dispatch = client.patch(delivery_path, json={"status": "out_for_delivery"}, headers=manager)
+    assert dispatch.status_code == 200
+    assert client.get(order_path).json()["status"] == "out_for_delivery"
+    assert client.get(delivery_path).json()["status"] == "out_for_delivery"
+
+    completed = client.patch(delivery_path, json={"status": "completed"}, headers=manager)
+    assert completed.status_code == 200
+    assert completed.json() == {**dispatch.json(), "status": "completed"}
+
+    # A fresh app and repository read the final delivery and reportable order from JSON.
+    with TestClient(create_app()) as reloaded:
+        reloaded.headers["Authorization"] = client.headers["Authorization"]
+        assert reloaded.get(order_path).json() == {**original, "status": "delivered"}
+        assert reloaded.get(delivery_path).json() == {
+            "delivery_id": original["order_id"],
+            "order_id": original["order_id"],
+            "status": "completed",
+        }
+    repository = OrderRepository(data_path=str(tmp_path / "orders.json"))
+    stored = repository.order_repo_get_by_id(original["order_id"])
+    assert stored == {**original, "status": "delivered", "delivery": completed.json()}
 
 

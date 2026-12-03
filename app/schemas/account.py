@@ -30,6 +30,10 @@ class Registration(AccountInput):
         return value.strip().lower() if isinstance(value, str) else value
 
 
+class PublicRegistration(Registration):
+    role: Role = "customer"
+
+
 class Login(AccountInput):
     email: UserId
     password: str = Field(min_length=1, max_length=128)
