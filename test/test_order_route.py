@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.schemas.order import CheckoutCart, CheckoutCartItem
@@ -344,3 +346,152 @@ def test_order_route_cancelled_order_is_still_returned_with_its_snapshot(client,
     cancelled = {**order, "status": "cancelled"}
     assert client.get(f"/orders/{order['order_id']}").json() == cancelled
     assert client.get(f"/customers/{signed_in}/orders").json() == [cancelled]
+
+
+@pytest.fixture
+def ready_delivery_order(client, env, signed_in):
+    response = client.post(f"/customers/{signed_in}/checkout")
+    assert response.status_code == 201
+    order_id = response.json()["order_id"]
+    for next_status in ("confirmed", "preparing", "ready"):
+        order = order_service.order_service_transition(order_id, next_status)
+    return order.model_dump()
+
+
+@pytest.fixture
+def delivery_manager_headers(client):
+    return staff_headers(client, "manager@example.com", "restaurant", [1])
+
+
+@pytest.fixture
+def pending_delivery_path(client, ready_delivery_order, delivery_manager_headers):
+    path = f"/orders/{ready_delivery_order['order_id']}/delivery"
+    assert client.post(path, headers=delivery_manager_headers).status_code == 201
+    return path
+
+
+def test_delivery_creation_saves_one_pending_delivery(client, ready_delivery_order, delivery_manager_headers):
+    order_id = ready_delivery_order["order_id"]
+    path = f"/orders/{order_id}/delivery"
+
+    response = client.post(path, headers=delivery_manager_headers)
+    assert response.status_code == 201
+    assert response.json() == {
+        "delivery_id": order_id,
+        "order_id": order_id,
+        "status": "pending",
+        "delivery_address": ready_delivery_order["delivery_address"],
+    }
+    assert client.post(path, headers=delivery_manager_headers).status_code == 409
+    stored = order_service.order_repo.order_repo_get_by_id(order_id)
+    assert stored == {**ready_delivery_order, "delivery": response.json()}
+
+
+def test_delivery_creation_rejects_an_order_that_is_not_ready(client, env, signed_in, delivery_manager_headers):
+    checkout = client.post(f"/customers/{signed_in}/checkout")
+    assert checkout.status_code == 201
+    order = checkout.json()
+    path = f"/orders/{order['order_id']}/delivery"
+
+    assert client.post(path, headers=delivery_manager_headers).status_code == 409
+    assert order_service.order_repo.order_repo_get_by_id(order["order_id"]) == order
+
+
+def test_delivery_creation_checks_roles_and_restaurant_ownership(client, ready_delivery_order):
+    path = f"/orders/{ready_delivery_order['order_id']}/delivery"
+    assert client.post(path).status_code == 403
+    client.headers.pop("Authorization")
+    assert client.post(path).status_code == 401
+
+    other_manager = staff_headers(client, "other@example.com", "restaurant", [2])
+    assert client.post(path, headers=other_manager).status_code == 403
+    admin = staff_headers(client, "boss@example.com", "admin", [])
+    assert client.post(path, headers=admin).status_code == 201
+
+
+def test_restaurant_manager_can_assign_and_retrieve_a_driver(
+    client, pending_delivery_path, ready_delivery_order, delivery_manager_headers
+):
+    assigned = client.patch(
+        pending_delivery_path, json={"driver_name": "Alex"}, headers=delivery_manager_headers
+    )
+    assert assigned.status_code == 200
+    assert assigned.json()["driver_name"] == "Alex"
+    assert assigned.json()["status"] == "pending"
+    assert client.get(pending_delivery_path, headers=delivery_manager_headers).json() == assigned.json()
+    stored = order_service.order_repo.order_repo_get_by_id(ready_delivery_order["order_id"])
+    assert stored == {**ready_delivery_order, "delivery": assigned.json()}
+
+
+def test_customer_can_track_only_their_own_delivery(
+    client, ready_delivery_order, delivery_manager_headers
+):
+    order_id = ready_delivery_order["order_id"]
+    path = f"/orders/{order_id}/delivery"
+    assert client.post(path, headers=delivery_manager_headers).status_code == 201
+    assigned = client.patch(path, json={"driver_name": "Alex"}, headers=delivery_manager_headers)
+    assert assigned.status_code == 200
+
+    assert client.get(path).json() == {"order_id": order_id, "delivery_id": order_id, "status": "pending"}
+    other_customer = staff_headers(client, "bob@example.com", "customer", [])
+    assert client.get(path, headers=other_customer).status_code == 403
+
+
+def test_customers_and_other_restaurant_managers_cannot_change_a_delivery(
+    client, pending_delivery_path, delivery_manager_headers
+):
+    payload = {"driver_name": "Alex"}
+    before = client.get(pending_delivery_path, headers=delivery_manager_headers).json()
+    assert client.patch(pending_delivery_path, json=payload).status_code == 403
+    other_manager = staff_headers(client, "other@example.com", "restaurant", [2])
+    assert client.patch(pending_delivery_path, json=payload, headers=other_manager).status_code == 403
+    assert client.get(pending_delivery_path, headers=delivery_manager_headers).json() == before
+
+
+def test_dispatch_requires_a_driver_and_completion_requires_dispatch(
+    client, pending_delivery_path, ready_delivery_order, delivery_manager_headers
+):
+    order_id = ready_delivery_order["order_id"]
+    repo = order_service.order_repo
+    before = repo.order_repo_get_by_id(order_id)
+
+    dispatch = client.patch(
+        pending_delivery_path, json={"status": "out_for_delivery"}, headers=delivery_manager_headers
+    )
+    assert dispatch.status_code == 409
+    assert dispatch.json()["detail"] == "Assign a driver before dispatching the delivery"
+    assert repo.order_repo_get_by_id(order_id) == before
+
+    assigned = client.patch(
+        pending_delivery_path, json={"driver_name": "Alex"}, headers=delivery_manager_headers
+    )
+    assert assigned.status_code == 200
+    after_assignment = repo.order_repo_get_by_id(order_id)
+    complete = client.patch(
+        pending_delivery_path, json={"status": "completed"}, headers=delivery_manager_headers
+    )
+    assert complete.status_code == 409
+    assert repo.order_repo_get_by_id(order_id) == after_assignment
+
+
+def test_dispatch_save_failure_preserves_both_states(
+    client, pending_delivery_path, delivery_manager_headers, tmp_path, monkeypatch
+):
+    assigned = client.patch(
+        pending_delivery_path, json={"driver_name": "Alex"}, headers=delivery_manager_headers
+    )
+    assert assigned.status_code == 200
+    order_file = tmp_path / "orders.json"
+    before = order_file.read_bytes()
+
+    def fail_replace(source, destination):
+        raise OSError("simulated order file replacement failure")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    response = client.patch(
+        pending_delivery_path, json={"status": "out_for_delivery"}, headers=delivery_manager_headers
+    )
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Could not save the delivery progress"
+    assert order_file.read_bytes() == before

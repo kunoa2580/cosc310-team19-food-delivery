@@ -6,12 +6,17 @@ This branch adds customer accounts and opaque bearer-session authentication.
 Restaurant/menu authorization is deferred to team integration; those endpoints
 retain their M1 behavior and are not protected by this branch.
 See [M2 accounts](docs/M2-ACCOUNTS.md) for setup, API contracts, provisioning,
-tests and outstanding integration. The M1 description below is historical;
-customer registration offers Customer only.
+tests and outstanding integration. The M1 description below is historical.
 
 Registration and sign-in use a non-blank User ID and a password. In API requests,
 send the User ID in the `email` field. User IDs are matched without regard to case
 or leading and trailing spaces.
+
+The sign-in page's **Create an account** form uses `POST /auth/register`.
+It accepts the exact role values `customer`, `restaurant`, and `admin`.
+Choosing Administrator immediately grants the existing administrative access.
+Restaurant accounts created through the form start with no assigned restaurant
+IDs. The existing `POST /customers` endpoint continues to register customers.
 
 This is our COSC 310 food-delivery project. Milestone 1 covers restaurant discovery, menu browsing, and restaurant/menu management. Orders and deliveries are planned for later milestones.
 
@@ -110,6 +115,30 @@ Example request for `POST /restaurants`:
 ```
 
 Creation returns `201`; a duplicate restaurant name returns `409`. Missing restaurant details return `404`. Invalid request types or missing required fields normally return `422`.
+
+## M3 delivery management
+
+After customer checkout, note the order number. Sign in as an administrator or
+as a manager of the order's restaurant. In **Manage deliveries**, find the order
+and advance it to **Ready**. Create the delivery, save a driver name, select
+**Dispatch**, and then **Complete delivery**. The customer can enter the same
+order number under **Order history → Track a delivery** to see its progress.
+
+| API operation | Who can use it | Result |
+| --- | --- | --- |
+| `POST /orders/{order_id}/delivery` | Owning restaurant manager or admin | Creates one pending delivery for a ready order using its checkout address. |
+| `GET /orders/{order_id}/delivery` | Owning customer, owning restaurant manager, or admin | Returns `null` before creation, progress for the customer, and driver and address details for staff. |
+| `PATCH /orders/{order_id}/delivery` with `{"driver_name":"Alex"}` | Owning restaurant manager or admin | Assigns or replaces a non-blank driver name before dispatch. |
+| `PATCH /orders/{order_id}/delivery` with `{"status":"out_for_delivery"}` | Owning restaurant manager or admin | Requires a driver and moves both the order and delivery out for delivery. |
+| `PATCH /orders/{order_id}/delivery` with `{"status":"completed"}` | Owning restaurant manager or admin | Completes an out-for-delivery delivery and marks the order `delivered`. |
+
+A driver is a name attached to a delivery. Each order has a single `delivery`
+field and shares its ID with that delivery. Duplicate creation and invalid
+transitions return `409`. Dispatch and completion write both statuses in a single
+replacement of `orders.json`, preserving the order snapshot for tracking and
+reporting. A failed replacement returns `500` and leaves the previous record
+available for retry. The duplicate guard covers sequential requests and uses
+the existing JSON storage behavior.
 
 ## Structure and data
 

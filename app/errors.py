@@ -58,3 +58,7 @@ class OrderPersistenceError(Exception):
 
 class InvalidOrderTransitionError(Exception):
     pass
+
+
+class DeliveryConflictError(Exception):
+    pass

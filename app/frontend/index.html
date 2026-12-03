@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Food Delivery · Team 19</title>
   <link rel="stylesheet" href="./styles.css?v=m2-manage-sign-in">
-  <script src="./app.js?v=m2-order-history" defer></script>
+  <script src="./app.js?v=m3-registration" defer></script>
+  <script src="./delivery.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -38,11 +39,18 @@
         <div class="demo-actions">
           <button id="demo-sign-in" class="secondary" type="button">Sign in with demo customer account</button>
         </div>
-        <details id="registration-panel"><summary>Register a customer account</summary>
+        <details id="registration-panel"><summary>Create an account</summary>
           <form id="account-register" class="account-form">
             <label>Name <input name="name" required maxlength="100" autocomplete="name"></label>
             <label>User ID <input name="email" type="text" required maxlength="254" autocomplete="username"></label>
             <label>Password <input name="password" type="password" minlength="8" maxlength="128" required autocomplete="new-password"></label>
+            <label>Role
+              <select name="role">
+                <option value="customer">Customer</option>
+                <option value="restaurant">Restaurant owner</option>
+                <option value="admin">Administrator (all restaurants)</option>
+              </select>
+            </label>
             <button>Register</button>
           </form>
         </details>
@@ -75,6 +83,14 @@
       <button id="back-from-order-history" class="secondary" type="button">← Account</button>
       <h1>Order history</h1>
       <div id="order-history-list"></div>
+      <section class="panel" aria-labelledby="delivery-tracking-title">
+        <h2 id="delivery-tracking-title">Track a delivery</h2>
+        <form id="delivery-tracking-form" class="toolbar">
+          <label>Order number<input name="order_id" type="number" min="1" required></label>
+          <button type="submit">Check delivery</button>
+        </form>
+        <p id="delivery-tracking-result" role="status"></p>
+      </section>
     </section>
 
     <section id="browse-view" class="view" hidden>
@@ -116,6 +132,14 @@
         <button id="refresh-manager" class="secondary">Refresh</button>
         <button id="new-restaurant" hidden>+ New restaurant</button>
       </div>
+      <section id="delivery-management" class="panel" aria-labelledby="delivery-management-title" hidden>
+        <h2 id="delivery-management-title">Manage deliveries</h2>
+        <form id="delivery-management-form" class="toolbar">
+          <label>Order number<input name="order_id" type="number" min="1" required></label>
+          <button type="submit">Find order</button>
+        </form>
+        <div id="delivery-management-result" aria-live="polite"></div>
+      </section>
       <div id="managed-restaurants" class="cards"></div>
     </section>
 

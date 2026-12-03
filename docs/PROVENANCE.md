@@ -1,5 +1,19 @@
 # Provenance
 
+## M3 delivery management (#111–#115)
+
+ChatGPT/Codex helped implement delivery creation, driver assignment, tracking,
+dispatch, and completion. It drafted the API and UI changes, tests, and README
+instructions. Design assistance covered using a driver name, storing one delivery
+with its order, and saving their status changes together. The changes are pending
+student review.
+
+## M3 account role selection
+
+ChatGPT/Codex added the public role selector, registration endpoint, and
+tests. The endpoint reuses account creation and accepts the role selected
+during registration.
+
 ## M2 accounts: AI-generated implementation, tests and documentation
 
 
