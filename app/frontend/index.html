@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Food Delivery · Team 19</title>
   <link rel="stylesheet" href="./styles.css?v=m2-manage-sign-in">
-  <script src="./app.js?v=m2-order-history" defer></script>
+  <!-- <script src="./app.js?v=m2-order-history" defer></script> -->
+    <script src="./app.js?v=m3-reports" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,6 +17,7 @@
       <button id="open-cart" class="secondary" hidden>Cart</button>
       <button id="open-account" class="secondary" hidden>Account</button>
       <button id="sign-out" class="secondary" hidden>Sign out</button>
+      <button id="open-reports" class="secondary" type="button" hidden>Reports</button>
     </div>
   </header>
   
@@ -158,6 +160,11 @@
           </form>
         </div>
       </div>
+    </section>
+    <section id="reports-view" class="view" hidden>
+      <button id="back-from-reports" type="button" class="secondary">Back</button>
+      <h1>Reports</h1>
+      <div id="reports-content"></div>
     </section>
   </main>
 </body>
