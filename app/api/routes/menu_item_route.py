@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, status, Depends
-from app.api.auth import current_account, reject_customer_edit
+from app.api.auth import require_menu_editor
 from app.services.menu_item_service import (
     menu_service_list,
     menu_service_get_by_id,
@@ -10,13 +10,12 @@ from app.services.menu_item_service import (
 )
 from app.errors import MenuItemNotFoundError, DuplicateMenuItemError, InvalidMenuItemUpdateError, MenuItemRestaurantNotFoundError, ResourceInUseError
 from app.schemas.menu_item import MenuItemUpdate, MenuItemCreate, MenuItemRead, MenuItemPreview
-from app.schemas.account import AccountRead
+
+
 
 router = APIRouter(prefix="/restaurant")
 
 
-def require_menu_editor(account: AccountRead = Depends(current_account)) -> None:
-    reject_customer_edit(account)
 
 
 @router.post(
@@ -54,7 +53,7 @@ def menu_route_get_by_id(restaurant_id: int, item_id: int) -> MenuItemRead:
             dependencies=[Depends(require_menu_editor)],
             responses={
                 401: {"description": "Sign-in required"},
-                403: {"description": "Customers cannot edit restaurant or menu information"},
+                403: {"description": "Account cannot edit restaurant or menu information"},
             })
 def menu_route_add_item(restaurant_id: int, payload: MenuItemCreate) -> MenuItemRead:
     try:
@@ -75,7 +74,7 @@ def menu_route_add_item(restaurant_id: int, payload: MenuItemCreate) -> MenuItem
                dependencies=[Depends(require_menu_editor)],
                 responses={
                     401: {"description": "Sign-in required"},
-                    403: {"description": "Customers cannot edit restaurant or menu information"},
+                    403: {"description": "Account cannot edit restaurant or menu information"},
                     409: {"description": "Item is still in use and cannot be deleted"},
                 })
 def menu_route_delete_item(restaurant_id: int, item_id: int) -> None:
@@ -98,7 +97,7 @@ def menu_route_delete_item(restaurant_id: int, item_id: int) -> None:
                 responses={
                 400: {"description": "Empty update or invalid fields"},
                 401: {"description": "Sign-in required"},
-                403: {"description": "Customers cannot edit restaurant or menu information"},
+                403: {"description": "Account cannot edit restaurant or menu information"},
                 404: {"description": "Menu item not found"},
                 409: {"description": "Duplicate menu item name"},
                 })

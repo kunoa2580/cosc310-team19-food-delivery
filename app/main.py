@@ -8,6 +8,7 @@ from app.services.account_service import (
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from app.api.routes import restaurant_route, menu_item_route, order_route, shopping_cart_route
+from app.api.policy import apply_routers
 
 # uvicorn app.main:app --reload
 # http://127.0.0.1:8000/docs
@@ -48,13 +49,10 @@ def require_local_demo_request(request: Request) -> None:
 
 
 def create_app(*, local_menu_edits: bool = False) -> FastAPI:
-    application = FastAPI(title="COSC 310 Team 19 Food Delivery", version="M2")
+    application = FastAPI(title="COSC 310 Team 19 Food Delivery", version="M3")
     application.add_exception_handler(AccountError, account_error)
     application.add_exception_handler(RequestValidationError, validation_error)
-    for router in (restaurant_route.router, account_route.router, menu_item_route.router,
-                   order_route.router, shopping_cart_route.router):
-        application.include_router(router)
-
+    apply_routers(application) # include all routers and apply their policies so other branch can work without changing the code in other's file
     if local_menu_edits:
         application.dependency_overrides[menu_item_route.require_menu_editor] = require_local_demo_request
 

@@ -70,5 +70,21 @@
     "description": "string",
     "price": 0.0,
     "availability": true
+  },
+  {
+    "name": "ed",
+    "description": "ed",
+    "price": 12.0,
+    "availability": true,
+    "item_id": 12,
+    "restaurant_id": 1
+  },
+  {
+    "name": "ad",
+    "description": "admin ",
+    "price": 100.0,
+    "availability": true,
+    "item_id": 13,
+    "restaurant_id": 1
   }
 ]

@@ -1,8 +1,7 @@
-from fastapi import APIRouter, HTTPException, status, exceptions,Path
-import app
-import random
-from pydantic import BaseModel, Field, ValidationError
-from typing import Protocol
+from fastapi import APIRouter, HTTPException, status,Path
+
+from pydantic import  ValidationError
+
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.services.shopping_cart_service import shopping_cart_service
 from fastapi import Depends
@@ -14,17 +13,12 @@ service = shopping_cart_service(ShoppingCartRepository())
 
 # import app.services.customer_service as customer_service # assume customer service exists and has a method to get customer by ID
 # import app.auth as auth # assume auth module exists for authentication and authorization
-import app.services.menu_item_service as menu_item_service
+
 from app.schemas.shopping_cart import (
-    ItemInCartCreate, 
-    ItemInCartRead, 
-    ShoppingCartCreate,
     ShoppingCartRead, 
-    ShoppingCartUpdate)
+    )
 from app.errors import (
     MenuItemNotFoundError, 
-    DuplicateMenuItemError, 
-    InvalidMenuItemUpdateError, 
     MenuItemRestaurantNotFoundError, 
     CartItemNotFoundError,
     CartNotFoundError,
