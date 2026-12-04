@@ -17,7 +17,8 @@ class JsonStore:
     def path(self) -> Path:
         if self.data_path is not None:
             return Path(self.data_path)
-        return Path(os.getenv("COSC310_DATA_DIR", "data")) / self.filename
+        data_dir = os.getenv("COSC310_DATA_DIR", os.getenv("DATA_DIR", "data"))
+        return Path(data_dir) / self.filename
 
     def load(self) -> list[dict]:
         with data_lock:

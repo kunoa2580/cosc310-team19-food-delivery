@@ -25,8 +25,11 @@ def test_save_creates_missing_parent_folder(tmp_path):
     assert store.load() == [{"id": 1}]
 
 
-def test_path_uses_env_dir_and_filename_when_no_explicit_path(tmp_path, monkeypatch):
-    monkeypatch.setenv("COSC310_DATA_DIR", str(tmp_path))
+@pytest.mark.parametrize("variable", ["COSC310_DATA_DIR", "DATA_DIR"])
+def test_path_uses_env_dir_and_filename_when_no_explicit_path(tmp_path, monkeypatch, variable):
+    monkeypatch.delenv("COSC310_DATA_DIR", raising=False)
+    monkeypatch.delenv("DATA_DIR", raising=False)
+    monkeypatch.setenv(variable, str(tmp_path))
     assert JsonStore("things.json").path() == tmp_path / "things.json"
 
 

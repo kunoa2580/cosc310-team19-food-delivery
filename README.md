@@ -1,18 +1,27 @@
 # COSC 310 Team 19 Food Delivery
 
 The Milestone 3 app covers restaurant discovery, customer accounts, carts and
-checkout, order management, delivery tracking, and reports. In local Python
-development, FastAPI serves the frontend and API on one port. The backend stores data in JSON files.
+checkout, order management, delivery tracking, and reports. Docker serves the
+frontend through Nginx and the backend through FastAPI. The backend stores
+data in JSON files.
 
 ## Docker release
 
-See the [M3 Docker guide](docs/milestone3/README.md) for the image archives,
-Compose commands, demo accounts, and verification scenarios.
+Start Docker Desktop with Linux containers. From the repository root, run:
+
+```sh
+docker compose up --build
+```
+
+Open [the frontend](http://127.0.0.1:8080/) or [Swagger](http://127.0.0.1:8000/docs).
+The backend saves demo changes in the root `data/` folder. The
+[M3 Docker guide](docs/milestone3/README.md) covers isolated release data,
+demo accounts, and the image export and verification steps.
 
 ## Local setup
 
-Use Git and Python 3.12, the version used in GitHub Actions. Run the setup from
-the repository root. For a fresh checkout, use the M3 development branch.
+Use Git and Python 3.12. Run the setup from the repository root. For a fresh
+checkout, use the M3 development branch.
 
 ```bash
 git clone --branch M3-Dev https://github.com/kunoa2580/cosc310-team19-food-delivery.git
@@ -30,8 +39,8 @@ Activate the virtual environment.
 Install the dependencies and start the app.
 
 ```bash
-python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m pip install -r backend/requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 - [Frontend](http://127.0.0.1:8000/ui/)
@@ -102,16 +111,25 @@ GitHub Actions runs the same suite on Python 3.12.
 
 ```text
 cosc310-team19-food-delivery/
-├── app/
-│   ├── api/           # FastAPI routes and authorization
-│   ├── frontend/      # Browser UI
-│   ├── repositories/  # JSON persistence
-│   ├── schemas/       # Request and response models
-│   └── services/      # Business rules and workflows
-├── data/              # JSON data files
-├── docs/              # Project documentation
-├── scrum/             # Team agreement and sprint plans
-└── test/              # Automated tests and fixtures
+├── docker-compose.yml
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── app/
+│       ├── main.py
+│       ├── api/
+│       ├── repositories/
+│       ├── schemas/
+│       └── services/
+├── frontend/
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── public/
+├── data/
+├── docs/
+│   └── milestone3/
+├── scrum/
+└── test/
 ```
 
 ## Development

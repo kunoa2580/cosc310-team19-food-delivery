@@ -8,7 +8,7 @@ from app.schemas.account import PublicRegistration
 from app.services.account_service import AccountConflict, AccountError, authenticate, register_public
 
 
-DEMO_ACCOUNTS_FILE = Path(__file__).with_name("frontend") / "demo-accounts.json"
+DEMO_ACCOUNTS_FILE = Path(__file__).resolve().parents[2] / "frontend" / "public" / "demo-accounts.json"
 
 
 def main() -> None:

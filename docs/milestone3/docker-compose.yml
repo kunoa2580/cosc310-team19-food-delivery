@@ -1,13 +1,12 @@
 services:
   backend:
     image: cosc310-team19-backend:m3
-    build:
-      context: ../..
-      dockerfile: docs/milestone3/Dockerfile.backend
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
-    volumes:
-      - demo-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 5s
@@ -16,14 +15,8 @@ services:
 
   frontend:
     image: cosc310-team19-frontend:m3
-    build:
-      context: ../..
-      dockerfile: docs/milestone3/Dockerfile.frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy
-
-volumes:
-  demo-data:

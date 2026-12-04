@@ -62,7 +62,10 @@ async function api(path, method = "GET", body = null) {
         options.headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(body);
     }
-    const response = await fetch(path, options);
+    const endpoint = path.startsWith("/") && !window.location.pathname.startsWith("/ui/")
+        ? "/api" + path
+        : path;
+    const response = await fetch(endpoint, options);
     if (response.status === 204) return null;
     const text = await response.text();
     let data;

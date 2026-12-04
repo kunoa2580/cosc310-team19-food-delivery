@@ -40,11 +40,9 @@ def create_app() -> FastAPI:
 
     application.add_api_route("/", root)
     application.add_api_route("/health", health)
-    application.mount(
-        "/ui",
-        StaticFiles(directory=Path(__file__).resolve().parent / "frontend", html=True),
-        name="frontend",
-    )
+    frontend = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    if frontend.is_dir():
+        application.mount("/ui", StaticFiles(directory=frontend, html=True), name="frontend")
     return application
 
 
