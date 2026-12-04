@@ -1,8 +1,13 @@
 # COSC 310 Team 19 Food Delivery
 
 The Milestone 3 app covers restaurant discovery, customer accounts, carts and
-checkout, order management, delivery tracking, and reports. FastAPI serves the
-frontend and REST API on the same port. The backend stores data in JSON files.
+checkout, order management, delivery tracking, and reports. In local Python
+development, FastAPI serves the frontend and API on one port. The backend stores data in JSON files.
+
+## Docker release
+
+See the [M3 Docker guide](docs/milestone3/README.md) for the image archives,
+Compose commands, demo accounts, and verification scenarios.
 
 ## Local setup
 
