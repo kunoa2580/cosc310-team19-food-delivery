@@ -1,5 +1,13 @@
 # Provenance
 
+## M3 backend audit and cleanup
+
+ChatGPT/Codex (OpenAI) carried out a backend code audit and implemented the
+cleanup. It removed unused code, moved cart and report handlers out of
+stateless classes, and consolidated duplicate cart lookups and service logic.
+Verification included 284 passing pytest tests, an OpenAPI comparison, and
+a browser walkthrough from registration through delivery and reporting.
+
 ## M3 report tests
 
 ChatGPT/Codex helped add two pytest cases covering report calculations from

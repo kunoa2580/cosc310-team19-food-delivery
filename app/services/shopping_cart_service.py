@@ -20,20 +20,17 @@ class CartStore(Protocol):
     def cart_edit_item_repo(self, customer_id: int, item_id: int, quantity: int) -> dict | None: ...
     def cart_empty_items_repo(self, customer_id: int) -> dict | None: ...
     def cart_repo_get_create_cart(self, customer_id: int) -> bool: ...
-""" Desgin approach  """
 
-class shopping_cart_service():
+
+class shopping_cart_service:
     DELIVERY_FEE = 0
-
 
     def __init__(self, repository: CartStore):
         self.repository = repository
-        
-
 
     def cart_add_item_to_cart_service(
-            self, customer_id: int, restaurant_id: int, item_id: int, quantity: int
-        ) -> ShoppingCartRead:
+        self, customer_id: int, restaurant_id: int, item_id: int, quantity: int
+    ) -> ShoppingCartRead:
         repository = self.repository
         require_active_customer(customer_id)
 
@@ -65,7 +62,6 @@ class shopping_cart_service():
             raise CartNotFoundError(f"No active cart for customer {customer_id}")
         return self._to_read(updated_cart)
 
-
     def cart_edit_item_to_cart_service(self, customer_id: int, item_id: int, quantity: int) -> ShoppingCartRead:
         repository = self.repository
         require_active_customer(customer_id)
@@ -78,18 +74,11 @@ class shopping_cart_service():
         return self._to_read(cart)
 
     def cart_remove_item_from_cart_service(self, customer_id: int, item_id: int) -> ShoppingCartRead:
-        repository = self.repository
-        customer = require_active_customer(customer_id)
-        cart = repository.cart_edit_item_repo(customer_id, item_id, 0)
-        if cart is None:
-            raise CartItemNotFoundError(
-                f"No item {item_id} in cart for customer {customer_id}"
-            )
-        return self._to_read(cart)
+        return self.cart_edit_item_to_cart_service(customer_id, item_id, 0)
 
     def cart_empty_items_service(self, customer_id: int) -> ShoppingCartRead:
         repository = self.repository
-        customer = require_active_customer(customer_id)
+        require_active_customer(customer_id)
         cart = repository.cart_empty_items_repo(customer_id)
 
         if cart is None:
@@ -123,9 +112,6 @@ class shopping_cart_service():
             subtotal=round(subtotal, 2),
             total=round(total, 2),
         )
-    
-    
+
     def total_cart_price_service(self, customer_id: int) -> float:
-        require_active_customer(customer_id)
-        cart = self.cart_view_by_customer_service(customer_id)
-        return cart.total
+        return self.cart_view_by_customer_service(customer_id).total

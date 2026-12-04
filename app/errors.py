@@ -35,16 +35,10 @@ class OrderNotFoundError(Exception):
 class CartItemNotFoundError(Exception):
     pass
 
-class CustomerNotFoundError(Exception):
-    pass
-
 class CartNotFoundError(Exception):
     pass
 
 class CartRestaurantMismatchError(Exception):
-    pass
-
-class CustomerDeactivatedError(Exception):
     pass
 
 class ResourceInUseError(Exception):

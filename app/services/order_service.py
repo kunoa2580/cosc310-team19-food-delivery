@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
+from typing import get_args
 
 from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
-from app.schemas.order import CheckoutCart, CheckoutCartItem, OrderItemRead, OrderRead
+from app.schemas.order import CheckoutCart, CheckoutCartItem, OrderItemRead, OrderRead, OrderStatus
 from app.services.menu_item_service import menu_service_get_by_id
 from app.services.restaurant_service import restaurant_service_get_by_id
 from app.services.account_service import AccountNotFound, Forbidden, require_active_customer
@@ -18,12 +19,11 @@ from app.errors import (
     OrderNotFoundError,
     OrderPersistenceError,
     RestaurantNotFoundError,
-    ResourceInUseError
 )
 
 # Order lifecycle: the order statuses and which status may follow which.
 # delivered and cancelled are final. out_for_delivery and delivered can only be set by the delivery workflow.
-ORDER_STATUSES = ("placed", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled")
+ORDER_STATUSES = get_args(OrderStatus)
 ALLOWED_TRANSITIONS = {
     "placed": {"confirmed", "cancelled"},
     "confirmed": {"preparing", "cancelled"},

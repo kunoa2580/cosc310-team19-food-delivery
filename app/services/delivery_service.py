@@ -12,9 +12,7 @@ DELIVERY_TRANSITIONS = {
 
 def delivery_service_create(order_id: int) -> DeliveryRead:
     # Read the stored record because its delivery field is internal to order storage.
-    order = order_repo.order_repo_get_by_id(order_id)
-    if order is None:
-        raise OrderNotFoundError(f"Order {order_id} was not found")
+    order = _get_order(order_id)
     if order["status"] != "ready":
         raise DeliveryConflictError("Only a ready order can have a delivery created")
     if order.get("delivery") is not None:

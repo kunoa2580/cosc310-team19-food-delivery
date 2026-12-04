@@ -1,7 +1,6 @@
 """HTTP adapters for shared account policies and opaque bearer sessions."""
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.schemas import account
 from app.schemas.account import AccountRead
 from app.services.account_service import (
     ACCOUNT_DEACTIVATED_MESSAGE, Forbidden, Unauthenticated, AccountNotFound, get_account, require_role,
@@ -37,11 +36,6 @@ def administrator(account: AccountRead = Depends(current_account)) -> AccountRea
     require_role(account, "admin")
     return account
 
-# def reject_customer_edit(
-#     account: AccountRead = Depends(current_account),
-# ) -> None:
-#     if account.role == "customer":
-#         raise Forbidden("Customers cannot edit restaurant or menu information.")
 
 def restaurant_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
     if account.role not in ("restaurant", "admin"):
@@ -64,8 +58,6 @@ def require_restaurant_editor(
     require_restaurant_access(account, restaurant_id)
     return account
 
-
-# did not use yet 
 
 def delivery_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
     if account.role not in ("delivery", "admin"):
