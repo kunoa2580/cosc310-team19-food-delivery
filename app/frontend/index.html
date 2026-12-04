@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Food Delivery · Team 19</title>
   <link rel="stylesheet" href="./styles.css?v=m2-manage-sign-in">
-  <!-- <script src="./app.js?v=m2-order-history" defer></script> -->
-    <script src="./app.js?v=m3-reports" defer></script>
-  <script src="./app.js?v=m3-registration" defer></script>
+  <script src="./app.js?v=m3-demo-staff" defer></script>
   <script src="./delivery.js" defer></script>
 </head>
 <body>
@@ -35,17 +33,19 @@
       <p class="muted">Use your customer, restaurant, or admin account.</p>
       <div class="panel">
         <form id="account-login" class="account-form">
-          <label>User ID <input name="email" type="text" required maxlength="254" autocomplete="username"></label>
+          <label>Email <input name="email" type="text" inputmode="email" required maxlength="254" autocomplete="username"></label>
           <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
           <button>Sign in</button>
         </form>
         <div class="demo-actions">
           <button id="demo-sign-in" class="secondary" type="button">Sign in with demo customer account</button>
+          <button id="demo-restaurant-sign-in" class="secondary" type="button">Sign in with demo restaurant owner account</button>
+          <button id="demo-admin-sign-in" class="secondary" type="button">Sign in with demo admin account</button>
         </div>
         <details id="registration-panel"><summary>Create an account</summary>
           <form id="account-register" class="account-form">
             <label>Name <input name="name" required maxlength="100" autocomplete="name"></label>
-            <label>User ID <input name="email" type="text" required maxlength="254" autocomplete="username"></label>
+            <label>Email <input name="email" type="text" inputmode="email" required maxlength="254" autocomplete="email"></label>
             <label>Password <input name="password" type="password" minlength="8" maxlength="128" required autocomplete="new-password"></label>
             <label>Role
               <select name="role">

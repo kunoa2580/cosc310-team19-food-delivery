@@ -69,6 +69,11 @@ Use `python3` instead if that is your system's Python command.
 
 Stop the server with `Ctrl+C`.
 
+For the **Demo restaurant owner** and **Demo admin** sign-in buttons, run
+`python -m app.provision_demo_staff` once with the same data directory as
+Uvicorn. The demo owner manages restaurant #1 and the demo admin can manage
+all restaurants. The buttons use the normal sign-in endpoint.
+
 ## Try the frontend
 
 1. Open `/ui/` and choose **Continue as customer**.
