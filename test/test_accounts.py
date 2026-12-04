@@ -16,7 +16,7 @@ def visitor():
 
 
 def register(client, email="alice@example.com"):
-    return client.post("/customers", json={
+    return client.post("/auth/register", json={
         "name": "Alice", "email": email, "password": "correct-password", "role": "customer"})
 
 
@@ -60,7 +60,7 @@ def test_blank_user_id_is_rejected_without_creating_an_account(visitor):
 
 
 def test_registration_rejects_password_shorter_than_eight_characters(visitor):
-    response = visitor.post("/customers", json={
+    response = visitor.post("/auth/register", json={
         "name": "Alice", "email": "alice@example.com", "password": "1234567",
     })
     assert response.status_code == 422

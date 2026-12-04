@@ -1,0 +1,34 @@
+[
+  {
+    "role": "customer",
+    "name": "Demo Customer",
+    "email": "customer@demo.com",
+    "password": "demo-customer-123",
+    "delivery_address": "123 Main Street, Vancouver, BC",
+    "is_active": true,
+    "restaurant_ids": [],
+    "id": 1
+  },
+  {
+    "role": "restaurant",
+    "name": "Demo Restaurant Owner",
+    "email": "owner@demo.com",
+    "password": "demo-owner-123",
+    "delivery_address": null,
+    "is_active": true,
+    "restaurant_ids": [
+      1
+    ],
+    "id": 2
+  },
+  {
+    "role": "admin",
+    "name": "Demo Admin",
+    "email": "admin@demo.com",
+    "password": "demo-admin-123",
+    "delivery_address": null,
+    "is_active": true,
+    "restaurant_ids": [],
+    "id": 3
+  }
+]

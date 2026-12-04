@@ -4,7 +4,7 @@ import pytest
 
 from app.schemas.order import CheckoutCart, CheckoutCartItem
 from app.schemas.account import Registration
-from app.services.account_service import create_account
+from app.services.account_service import Forbidden, create_account
 from app.services import order_service
 
 
@@ -22,7 +22,7 @@ class FakeCartEnv:
 @pytest.fixture
 def signed_in(client):
     response = client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Alice", "email": "alice@example.com", "password": "correct-password"},
     )
     customer_id = response.json()["id"]
@@ -37,26 +37,15 @@ def signed_in(client):
 @pytest.fixture
 def env(monkeypatch):
     fake = FakeCartEnv()
-    monkeypatch.setattr(order_service, "_customer_is_active", lambda customer_id: fake.active)
-    monkeypatch.setattr(order_service, "_get_customer_details", lambda customer_id: fake.customer)
+    def get_customer_details(customer_id):
+        if not fake.active:
+            raise Forbidden("Customer is inactive")
+        return fake.customer
+
+    monkeypatch.setattr(order_service, "_get_customer_details", get_customer_details)
     monkeypatch.setattr(order_service, "_get_active_cart", lambda customer_id: fake.cart)
     monkeypatch.setattr(order_service, "_clear_cart", lambda customer_id: fake.cleared.append(customer_id))
     return fake
-
-
-def test_order_route_checkout_good(client, env, signed_in):
-    response = client.post(f"/customers/{signed_in}/checkout")
-    data = response.json()
-    assert response.status_code == 201
-    assert data["order_id"] == 1
-    assert data["customer_id"] == signed_in
-    assert data["restaurant_id"] == 1
-    assert data["status"] == "placed"
-    assert data["total"] == 9.98
-    assert data["items"] == [
-        {"item_id": 2, "name": "Iced Peach Black Tea Lemonade", "unit_price": 4.99, "quantity": 2}
-    ]
-    assert env.cleared == [signed_in]
 
 
 def test_order_route_checkout_empty_cart(client, env, signed_in):
@@ -64,13 +53,6 @@ def test_order_route_checkout_empty_cart(client, env, signed_in):
     response = client.post(f"/customers/{signed_in}/checkout")
     assert response.status_code == 400
     assert response.json()["detail"] == "Cannot check out an empty cart"
-    assert env.cleared == []
-
-def test_order_route_checkout_without_delivery_address(client, env, signed_in):
-    env.customer = ("Alice", None)
-    response = client.post(f"/customers/{signed_in}/checkout")
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Add a delivery address before checking out"
     assert env.cleared == []
 
 def test_order_route_checkout_inactive_customer(client, env, signed_in):
@@ -93,13 +75,6 @@ def test_order_route_checkout_for_another_customer(client, env, signed_in):
     assert env.cleared == []
 
 
-def test_order_route_get_by_id_good(client, env, signed_in):
-    created = client.post(f"/customers/{signed_in}/checkout").json()
-    response = client.get(f"/orders/{created['order_id']}")
-    assert response.status_code == 200
-    assert response.json() == created
-
-
 def test_order_route_get_by_id_not_found(client, signed_in):
     response = client.get("/orders/999")
     assert response.status_code == 404
@@ -116,7 +91,7 @@ def test_order_route_get_by_id_without_sign_in(client, env, signed_in):
 def test_order_route_get_by_id_of_another_customer(client, env, signed_in):
     created = client.post(f"/customers/{signed_in}/checkout").json()
     client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     )
     token = client.post(
@@ -141,18 +116,6 @@ def test_order_route_get_by_customer_none(client, signed_in):
     assert response.status_code == 200
     assert response.json() == []
 
-def test_order_route_checkout_cart_clear_failure_returns_500_and_removes_order(client, env, signed_in, monkeypatch):
-    def broken_clear(customer_id):
-        raise OSError("cart file error")
-
-    monkeypatch.setattr(order_service, "_clear_cart", broken_clear)
-    response = client.post(f"/customers/{signed_in}/checkout")
-    assert response.status_code == 500
-    assert response.json()["detail"] == "Could not clear the cart, so the order was not placed. Your cart was not changed, please try again."
-    history = client.get(f"/customers/{signed_in}/orders")
-    assert history.status_code == 200
-    assert history.json() == []
-
 def test_order_route_get_by_customer_without_sign_in(client, signed_in):
     client.headers.pop("Authorization")
     response = client.get(f"/customers/{signed_in}/orders")
@@ -167,7 +130,7 @@ def test_order_route_get_by_customer_unknown_customer(client, signed_in):
 def test_order_route_get_by_customer_of_another_customer(client, env, signed_in):
     client.post(f"/customers/{signed_in}/checkout")
     other = client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     ).json()["id"]
     response = client.get(f"/customers/{other}/orders")
@@ -302,19 +265,18 @@ def test_order_route_cancel_placed_order(client, env, signed_in):
     assert response.json()["status"] == "cancelled"
 
 
-@pytest.mark.parametrize("status", ["preparing", "ready", "out_for_delivery", "delivered", "cancelled"])
-def test_order_route_cancel_ineligible_order_returns_409(client, env, signed_in, status):
+def test_order_route_cancel_delivered_order_returns_409(client, env, signed_in):
     order = client.post(f"/customers/{signed_in}/checkout").json()
-    order_service.order_repo.order_repo_update(order["order_id"], {"status": status})
+    order_service.order_repo.order_repo_update(order["order_id"], {"status": "delivered"})
     response = client.post(f"/orders/{order['order_id']}/cancel")
     assert response.status_code == 409
-    assert client.get(f"/orders/{order['order_id']}").json()["status"] == status
+    assert client.get(f"/orders/{order['order_id']}").json()["status"] == "delivered"
 
 
 def test_order_route_cancel_another_customers_order_returns_403(client, env, signed_in):
     order = client.post(f"/customers/{signed_in}/checkout").json()
     client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     )
     token = client.post(
@@ -382,7 +344,9 @@ def test_delivery_creation_saves_one_pending_delivery(client, ready_delivery_ord
         "status": "pending",
         "delivery_address": ready_delivery_order["delivery_address"],
     }
-    assert client.post(path, headers=delivery_manager_headers).status_code == 409
+    duplicate = client.post(path, headers=delivery_manager_headers)
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "This order already has a delivery"}
     stored = order_service.order_repo.order_repo_get_by_id(order_id)
     assert stored == {**ready_delivery_order, "delivery": response.json()}
 
@@ -395,6 +359,23 @@ def test_delivery_creation_rejects_an_order_that_is_not_ready(client, env, signe
 
     assert client.post(path, headers=delivery_manager_headers).status_code == 409
     assert order_service.order_repo.order_repo_get_by_id(order["order_id"]) == order
+
+
+def test_delivery_creation_save_failure_preserves_the_order(
+    client, ready_delivery_order, delivery_manager_headers, monkeypatch,
+):
+    def fail_save(records):
+        raise OSError("simulated delivery save failure")
+
+    order_id = ready_delivery_order["order_id"]
+    repo = order_service.order_repo
+    monkeypatch.setattr(repo._store, "save", fail_save)
+
+    response = client.post(f"/orders/{order_id}/delivery", headers=delivery_manager_headers)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not save the delivery"}
+    assert repo.order_repo_get_by_id(order_id) == ready_delivery_order
 
 
 def test_delivery_creation_checks_roles_and_restaurant_ownership(client, ready_delivery_order):

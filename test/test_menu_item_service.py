@@ -1,5 +1,4 @@
 from app.services.menu_item_service import (
-    menu_service_get_by_id,
     menu_service_add,
     menu_service_update,
     menu_service_delete,
@@ -37,23 +36,6 @@ def test_menu_service_delete_good():
 def test_menu_service_delete_bad():
     with pytest.raises(MenuItemNotFoundError):
         menu_service_delete(999,999)
-
-def test_menu_service_get_by_id():
-    response = menu_service_get_by_id(1,1)
-    response.model_dump() == {
-    "item_id": 1,
-    "restaurant_id": 1,
-    "name": "Iced Peach Green Tea Lemonade",
-    "description": "A refreshing blend of green tea, fresh peach syrup, and lemonade.",
-    "price": 0.0,
-    "availability": True
-  }
-
-def test_menu_service_get_by_id_bad():
-    with pytest.raises(MenuItemNotFoundError) as exc_info:
-        menu_service_get_by_id(1000,12311)
-    assert str(exc_info.value) == "No menu item 12311 on restaurant 1000"
-
 
 def test_menu_service_update_not_found():
     payload = MenuItemUpdate( price=7.0)

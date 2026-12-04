@@ -17,6 +17,7 @@ def test_save_then_load_round_trips_records(tmp_path):
     store = JsonStore("things.json", data_path=tmp_path / "things.json")
     store.save([{"id": 1, "name": "a"}, {"id": 2, "name": "b"}])
     assert store.load() == [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]
+    assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_save_creates_missing_parent_folder(tmp_path):
@@ -25,8 +26,11 @@ def test_save_creates_missing_parent_folder(tmp_path):
     assert store.load() == [{"id": 1}]
 
 
-def test_path_uses_env_dir_and_filename_when_no_explicit_path(tmp_path, monkeypatch):
-    monkeypatch.setenv("COSC310_DATA_DIR", str(tmp_path))
+@pytest.mark.parametrize("variable", ["COSC310_DATA_DIR", "DATA_DIR"])
+def test_path_uses_env_dir_and_filename_when_no_explicit_path(tmp_path, monkeypatch, variable):
+    monkeypatch.delenv("COSC310_DATA_DIR", raising=False)
+    monkeypatch.delenv("DATA_DIR", raising=False)
+    monkeypatch.setenv(variable, str(tmp_path))
     assert JsonStore("things.json").path() == tmp_path / "things.json"
 
 
@@ -51,16 +55,6 @@ def test_load_returns_empty_list_when_file_is_empty(tmp_path):
     path = tmp_path / "things.json"
     path.write_text("", encoding="utf-8")
     assert JsonStore("things.json", data_path=path).load() == []
-
-
-# Atomic save: the new content is written to a .tmp file first and then swapped in,
-# so a failed save must never damage the old file or leave a .tmp file behind.
-# Only *.tmp files are checked, because conftest copies other json files into tmp_path.
-def test_save_leaves_no_tmp_file_behind(tmp_path):
-    store = JsonStore("things.json", data_path=tmp_path / "things.json")
-    store.save([{"id": 1}])
-    assert store.load() == [{"id": 1}]
-    assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_save_with_unserializable_object_keeps_old_file(tmp_path):
