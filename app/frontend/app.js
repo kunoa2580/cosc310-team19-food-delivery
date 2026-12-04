@@ -40,7 +40,9 @@ function canEditMenu(restaurantId = selectedRestaurant?.id) {
 
 function showView(id) {
     const isCustomer = account?.role === "customer";
-    const canEditSelectedRestaurant = canEditRestaurant(selectedRestaurant?.id);
+    const canEditSelectedRestaurant = selectedRestaurant
+        ? canEditRestaurant(selectedRestaurant.id)
+        : canManageRestaurants();
     const managementView = id === "manage-view" || id === "manage-restaurant-view";
     document.querySelectorAll(".view").forEach(function (view) {
         view.hidden = view.id !== id;
@@ -51,7 +53,7 @@ function showView(id) {
     element("open-account").hidden = !isCustomer || id === "account-view";
     element("sign-out").hidden = !account;
     element("management-sign-in-hint").hidden = !managementView || canManageRestaurants() || localMenuEdits;
-    element("new-restaurant").hidden = account?.role !== "admin";
+    element("new-restaurant").hidden = !canManageRestaurants();
     element("restaurant-fields").disabled = !canEditSelectedRestaurant;
     element("restaurant-actions").hidden = !canEditSelectedRestaurant;
     element("new-menu-item").hidden = !canEditMenu();
@@ -308,6 +310,11 @@ async function saveRestaurant() {
 
     const path = creating ? "/restaurants" : "/restaurants/" + selectedRestaurant.id;
     const restaurant = await api(path, creating ? "POST" : "PATCH", changes);
+    if (creating && account.role === "restaurant") {
+        // The backend assigned the new restaurant. Refresh the edit permissions for this session.
+        const session = await api("/auth/session");
+        displayAccount(session.account);
+    }
     await loadRestaurants();
     await selectRestaurant(restaurant.id);
     showNotice(creating ? "Restaurant created. You can now add menu items." : "Restaurant changes saved.");
@@ -424,19 +431,45 @@ function displayAccount(value) {
     element("address-form").elements.delivery_address.value = account?.delivery_address || "";
 }
 
+const registrationForm = element("account-register");
+
+function updateRegistrationRestaurantField() {
+    const isOwner = registrationForm.elements.role.value === "restaurant";
+    const selection = registrationForm.elements.restaurant_id;
+    element("registration-restaurant-field").hidden = !isOwner;
+    selection.disabled = !isOwner;
+    selection.value = "";
+    if (isOwner) {
+        run(async function () {
+            const available = await api("/auth/available-restaurants");
+            selection.replaceChildren(
+                new Option("I’ll create my restaurant later", ""),
+                ...available.map(function (restaurant) { return new Option(restaurant.name, restaurant.id); })
+            );
+        });
+    }
+}
+
 function registerSelectedAccount(event) {
     event.preventDefault();
     run(async function () {
         const registration = Object.fromEntries(new FormData(event.target));
+        if (registration.restaurant_id) {
+            registration.restaurant_id = Number(registration.restaurant_id);
+        } else {
+            delete registration.restaurant_id;
+        }
         await api("/auth/register", "POST", registration);
         event.target.reset();
+        updateRegistrationRestaurantField();
         element("registration-panel").open = false;
         element("account-login").elements.email.value = registration.email;
         showNotice("Account created. Sign in above.");
     });
 }
 
-element("account-register").addEventListener("submit", registerSelectedAccount);
+registrationForm.elements.role.addEventListener("change", updateRegistrationRestaurantField);
+registrationForm.addEventListener("submit", registerSelectedAccount);
 
 async function signIn(credentials) {
     await showSignedInAccount(await api("/auth/login", "POST", credentials));

@@ -15,8 +15,10 @@ or leading and trailing spaces.
 The sign-in page's **Create an account** form uses `POST /auth/register`.
 It accepts the exact role values `customer`, `restaurant`, and `admin`.
 Choosing Administrator immediately grants the existing administrative access.
-Restaurant accounts created through the form start with no assigned restaurant
-IDs. The existing `POST /customers` endpoint continues to register customers.
+Restaurant owners can select an unassigned restaurant at signup or choose
+**I’ll create my restaurant later**. Creating a restaurant while signed in as
+an owner assigns it to that account immediately. The existing
+`POST /customers` endpoint continues to register customers.
 
 This is our COSC 310 food-delivery project. Milestone 1 covers restaurant discovery, menu browsing, and restaurant/menu management. Orders and deliveries are planned for later milestones.
 

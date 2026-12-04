@@ -1,6 +1,6 @@
 """Public account contracts; credentials never appear in AccountRead."""
-from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from typing import Annotated, Literal, Self
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
@@ -32,6 +32,13 @@ class Registration(AccountInput):
 
 class PublicRegistration(Registration):
     role: Role = "customer"
+    restaurant_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_restaurant_selection(self) -> Self:
+        if self.restaurant_id is not None and self.role != "restaurant":
+            raise ValueError("Only restaurant owners can select a restaurant")
+        return self
 
 
 class Login(AccountInput):

@@ -1,8 +1,10 @@
 """Customer self-service and session endpoints."""
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from app.api.auth import current_account, customer, session_token
+from app.errors import RestaurantNotFoundError
 from app.schemas.account import AccountRead, Registration, Login, ProfileUpdate, AddressUpdate
 from app.schemas.account import LoginRead, PublicRegistration, SessionRead
+from app.schemas.restaurant import RestaurantOwnershipOption
 from app.services import account_service as service
 from app.services.session_service import sessions, SESSION_SECONDS
 
@@ -14,7 +16,7 @@ router = APIRouter(tags=["Accounts"], responses={
 
 
 @router.post("/customers", response_model=AccountRead, status_code=201,
-             responses={409: {"description": "User ID is already registered"}},
+             responses={409: {"description": "Email already registered"}},
              summary="Register a customer; role is always customer")
 def register(body: Registration) -> AccountRead:
     return service.register(body)
@@ -24,12 +26,23 @@ def register(body: Registration) -> AccountRead:
     "/auth/register",
     response_model=AccountRead,
     status_code=201,
-    responses={409: {"description": "User ID is already registered"}},
+    responses={
+        404: {"description": "The selected restaurant was not found"},
+        409: {"description": "The email is already registered or the restaurant already has an owner"},
+    },
     summary="Register a customer, restaurant, or admin account",
-    description="Creates an account with the selected role. Restaurant assignments are managed separately.",
+    description="Restaurant owners can select an unassigned restaurant or create one later.",
 )
 def register_public_account(body: PublicRegistration) -> AccountRead:
-    return service.create_account(body, role=body.role)
+    try:
+        return service.register_public(body)
+    except RestaurantNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.get("/auth/available-restaurants", summary="List unassigned restaurants for owner registration")
+def available_restaurants() -> list[RestaurantOwnershipOption]:
+    return service.available_restaurants_for_owners()
 
 
 @router.post("/auth/login", response_model=LoginRead, summary="Sign in and receive an opaque bearer session token")

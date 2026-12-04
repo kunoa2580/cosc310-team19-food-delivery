@@ -1,34 +1,22 @@
 import json
-import os
-from pathlib import Path
+
+from app.repositories.json_store import JsonStore
+
+
 class RestaurantRepository:
     def __init__(self, data_path: str | None = None):
-        self.data_path = data_path
-
-    def _get_data_path(self) -> Path:
-        if self.data_path is not None:
-            return Path(self.data_path)
-
-        data_dir = Path(
-            os.getenv("COSC310_DATA_DIR", "data")
-        )
-        return data_dir / "restaurants.json"
+        self._store = JsonStore("restaurants.json", data_path)
 
     def _load(self) -> list[dict]:
-        data_path = self._get_data_path()
-        if not data_path.exists():
+        path = self._store.path()
+        if not path.exists():
             return []
 
-        with open(data_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        with path.open(encoding="utf-8") as source:
+            return json.load(source)
 
     def _save(self, restaurants: list[dict]) -> None:
-        data_path = self._get_data_path()
-
-        data_path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(data_path, "w", encoding="utf-8") as f:
-            json.dump(restaurants, f, indent=2)
+        self._store.save(restaurants)
 
     def restaurant_repo_list(self) -> list[dict]:
         return self._load()

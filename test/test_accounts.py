@@ -171,3 +171,62 @@ def test_public_registration_persists_the_selected_role(visitor, role):
     assert sign_in(visitor, f"{role}-demo").json()["account"] == account
 
 
+def test_owner_signup_claims_only_an_existing_unassigned_restaurant(visitor):
+    payload = {
+        "name": "New Owner", "email": "new-owner", "password": "correct-password", "role": "restaurant",
+    }
+    options = visitor.get("/auth/available-restaurants").json()
+    assert {"id": 1, "name": "Green Bowl Cafe"} in options
+    missing = visitor.post("/auth/register", json={**payload, "restaurant_id": 999})
+    assert missing.status_code == 404
+
+    claimed = visitor.post("/auth/register", json={**payload, "restaurant_id": 1})
+    assert claimed.status_code == 201
+    assert claimed.json()["restaurant_ids"] == [1]
+    duplicate = visitor.post("/auth/register", json={**payload, "restaurant_id": 1, "email": "other-owner"})
+    assert duplicate.status_code == 409
+    assert all(row["id"] != 1 for row in visitor.get("/auth/available-restaurants").json())
+
+    sign_in(visitor, "new-owner")
+    assert visitor.patch("/restaurants/1", json={"address": "123 Updated Street"}).status_code == 200
+    assert visitor.patch("/restaurants/2", json={"address": "123 Updated Street"}).status_code == 403
+
+
+def test_owner_without_an_assignment_can_create_and_edit_a_restaurant(visitor):
+    registered = visitor.post("/auth/register", json={
+        "name": "New Owner", "email": "new-owner", "password": "correct-password", "role": "restaurant",
+    })
+    assert registered.status_code == 201
+    assert registered.json()["restaurant_ids"] == []
+    sign_in(visitor, "new-owner")
+
+    payload = visitor.get("/restaurants/1").json()
+    payload.pop("id")
+    created = visitor.post("/restaurants", json={**payload, "name": "New Owner Cafe"})
+    assert created.status_code == 201
+    restaurant_id = created.json()["id"]
+    assert visitor.get("/auth/session").json()["account"]["restaurant_ids"] == [restaurant_id]
+    assert visitor.patch(f"/restaurants/{restaurant_id}", json={"address": "456 New Street"}).status_code == 200
+
+
+def test_failed_owner_assignment_rolls_back_restaurant_creation(visitor, monkeypatch):
+    registered = visitor.post("/auth/register", json={
+        "name": "New Owner", "email": "new-owner", "password": "correct-password", "role": "restaurant",
+    })
+    assert registered.status_code == 201
+    sign_in(visitor, "new-owner")
+    before = visitor.get("/restaurants").json()
+    payload = dict(before[0])
+    payload.pop("id")
+
+    def fail_save(accounts):
+        raise OSError("Simulated account write failure")
+
+    monkeypatch.setattr(service.repository, "save", fail_save)
+    failed = visitor.post("/restaurants", json={**payload, "name": "New Owner Cafe"})
+
+    assert failed.status_code == 500
+    assert visitor.get("/restaurants").json() == before
+    assert visitor.get("/auth/session").json()["account"]["restaurant_ids"] == []
+
+

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, status, Depends
 # from app.api.auth import reject_customer_edit
-from app.api.auth import administrator, require_restaurant_editor
+from app.api.auth import administrator, require_restaurant_editor, restaurant_or_admin
 from app.services.restaurant_service import (
-    restaurant_service_create,
+    restaurant_service_create_for_account,
     restaurant_service_list,
     restaurant_service_get_by_cuisine,
     restaurant_service_get_by_id,
@@ -12,6 +12,7 @@ from app.services.restaurant_service import (
 )
 from app.errors import ResourceInUseError, RestaurantNotFoundError, DuplicateRestaurantError
 
+from app.schemas.account import AccountRead
 from app.schemas.restaurant import RestaurantCreate, RestaurantRead, RestaurantUpdate, RestaurantPreview
 
 router = APIRouter(prefix="/restaurants")
@@ -42,24 +43,31 @@ def restaurant_route_get_list() -> list[RestaurantRead]:
     return restaurant_service_list()
 
 
-@router.post( 
-        "", 
-        response_model=RestaurantRead,
-        status_code=status.HTTP_201_CREATED,
-        dependencies=[Depends(administrator)],
-        responses={
-            401: {"description": "Sign-in required"},
-            403: {"description": "Admin access required"}
-        })
-def restaurant_route_create(new_restaurant: RestaurantCreate) -> RestaurantRead:
+@router.post(
+    "",
+    response_model=RestaurantRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a restaurant",
+    description="A restaurant owner is assigned to the restaurant they create.",
+    responses={
+        401: {"description": "Sign-in required"},
+        403: {"description": "Restaurant owner or admin access required"},
+        409: {"description": "Restaurant name is already in use"},
+        500: {"description": "The restaurant or its ownership could not be saved"},
+    },
+)
+def restaurant_route_create(
+    new_restaurant: RestaurantCreate, account: AccountRead = Depends(restaurant_or_admin)
+) -> RestaurantRead:
     try:
-        return restaurant_service_create(new_restaurant)
-
-    except DuplicateRestaurantError as e:
+        return restaurant_service_create_for_account(new_restaurant, account)
+    except DuplicateRestaurantError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except OSError as error:
         raise HTTPException(
-            status_code = status.HTTP_409_CONFLICT,
-            detail = str(e)
-        )
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not save the restaurant and its ownership.",
+        ) from error
 
 
 @router.patch(
