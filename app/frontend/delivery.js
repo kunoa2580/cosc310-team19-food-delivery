@@ -18,9 +18,13 @@ async function showDeliveryProgress(orderId) {
     const output = element("delivery-tracking-result");
     output.textContent = "";
     const delivery = await api(deliveryPath(orderId));
-    output.textContent = delivery
-        ? `Order #${orderId} · ${deliveryLabels[delivery.status]}`
-        : `Order #${orderId} · Waiting for a delivery to be created`;
+    if (delivery) {
+        output.textContent = `Order #${orderId} · ${deliveryLabels[delivery.status]}`;
+        return;
+    }
+    const order = await api(`/orders/${orderId}`);
+    const label = order.status === "cancelled" ? "Cancelled" : "Waiting for a delivery to be created";
+    output.textContent = `Order #${orderId} · ${label}`;
 }
 
 async function changeManagedDelivery(orderId, method, values = null) {

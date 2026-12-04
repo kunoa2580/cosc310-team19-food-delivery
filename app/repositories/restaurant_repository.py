@@ -1,5 +1,3 @@
-import json
-
 from app.repositories.json_store import JsonStore
 
 
@@ -8,12 +6,7 @@ class RestaurantRepository:
         self._store = JsonStore("restaurants.json", data_path)
 
     def _load(self) -> list[dict]:
-        path = self._store.path()
-        if not path.exists():
-            return []
-
-        with path.open(encoding="utf-8") as source:
-            return json.load(source)
+        return self._store.load()
 
     def _save(self, restaurants: list[dict]) -> None:
         self._store.save(restaurants)

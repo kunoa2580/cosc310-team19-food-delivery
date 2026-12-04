@@ -1,6 +1,7 @@
 """Account rules, password verification, and shared authorization policies."""
 from app.errors import RestaurantNotFoundError
-from app.repositories.account_repository import AccountRepository, account_lock
+from app.repositories.account_repository import AccountRepository
+from app.repositories.json_store import data_lock
 from app.repositories.restaurant_repository import RestaurantRepository
 from app.schemas.account import AccountRead, MIN_PASSWORD_LENGTH, PublicRegistration, Registration
 from app.schemas.restaurant import RestaurantOwnershipOption
@@ -55,7 +56,7 @@ def register_public(payload: PublicRegistration) -> AccountRead:
         return create_account(registration, role=payload.role)
 
     # Keep the ownership check and account creation together so only one signup can claim the restaurant.
-    with account_lock:
+    with data_lock:
         if restaurant_repository.restaurant_repo_get_by_id(restaurant_id) is None:
             raise RestaurantNotFoundError("The selected restaurant was not found")
         if restaurant_id in _claimed_restaurant_ids():
@@ -68,7 +69,7 @@ def create_account(payload: Registration, role: str = "customer",
     """Save an account with the role and restaurant assignments validated by the caller."""
     account = {**payload.model_dump(), "role": role,
                "is_active": True, "restaurant_ids": restaurant_ids or []}
-    with account_lock:
+    with data_lock:
         accounts = repository.list_accounts()
         if any(a["email"] == payload.email for a in accounts):
             raise AccountConflict("Email already registered")
@@ -80,7 +81,7 @@ def create_account(payload: Registration, role: str = "customer",
 
 
 def assign_created_restaurant(account_id: int, restaurant_id: int) -> None:
-    with account_lock:
+    with data_lock:
         accounts = repository.list_accounts()
         account = next((entry for entry in accounts if entry["id"] == account_id), None)
         if account is None:
@@ -105,11 +106,9 @@ def require_active_customer(customer_id: int) -> AccountRead:
 
 
 def require_role(account: AccountRead, role: str) -> None:
-    # Reload state: a previously obtained identity must not bypass deactivation.
-    current = get_account(account.id)
-    if not current.is_active:
+    if not account.is_active:
         raise Forbidden(ACCOUNT_DEACTIVATED_MESSAGE)
-    if current.role != role:
+    if account.role != role:
         raise Forbidden("Account does not have the required role")
 
 
@@ -120,7 +119,7 @@ def require_owner(account: AccountRead, customer_id: int) -> None:
 
 
 def update_customer(customer_id: int, changes: dict) -> AccountRead:
-    with account_lock:
+    with data_lock:
         require_active_customer(customer_id)
         if not changes or set(changes) - {"name", "delivery_address", "is_active"}:
             raise Forbidden("Unsupported customer update")

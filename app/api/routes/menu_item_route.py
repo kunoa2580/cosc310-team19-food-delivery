@@ -54,6 +54,7 @@ def menu_route_get_by_id(restaurant_id: int, item_id: int) -> MenuItemRead:
             responses={
                 401: {"description": "Sign-in required"},
                 403: {"description": "Account cannot edit restaurant or menu information"},
+                500: {"description": "The menu change could not be saved"},
             })
 def menu_route_add_item(restaurant_id: int, payload: MenuItemCreate) -> MenuItemRead:
     try:
@@ -68,6 +69,8 @@ def menu_route_add_item(restaurant_id: int, payload: MenuItemCreate) -> MenuItem
             status_code=status.HTTP_409_CONFLICT,
             detail=str(e),
         )
+    except OSError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not save the menu change") from error
     return item
 	
 @router.delete("/{restaurant_id}/menu-items/delete/{item_id}", status_code=status.HTTP_204_NO_CONTENT,
@@ -75,6 +78,7 @@ def menu_route_add_item(restaurant_id: int, payload: MenuItemCreate) -> MenuItem
                 responses={
                     401: {"description": "Sign-in required"},
                     403: {"description": "Account cannot edit restaurant or menu information"},
+                500: {"description": "The menu change could not be saved"},
                     409: {"description": "Item is still in use and cannot be deleted"},
                 })
 def menu_route_delete_item(restaurant_id: int, item_id: int) -> None:
@@ -90,6 +94,8 @@ def menu_route_delete_item(restaurant_id: int, item_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
         ) from error
+    except OSError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not save the menu change") from error
     return None
 
 @router.patch("/{restaurant_id}/menu-items/update/{item_id}", status_code=status.HTTP_200_OK,
@@ -98,6 +104,7 @@ def menu_route_delete_item(restaurant_id: int, item_id: int) -> None:
                 400: {"description": "Empty update or invalid fields"},
                 401: {"description": "Sign-in required"},
                 403: {"description": "Account cannot edit restaurant or menu information"},
+                500: {"description": "The menu change could not be saved"},
                 404: {"description": "Menu item not found"},
                 409: {"description": "Duplicate menu item name"},
                 })
@@ -119,4 +126,6 @@ def menu_route_update_item(restaurant_id: int, item_id: int, payload: MenuItemUp
             status_code=status.HTTP_409_CONFLICT,
             detail=str(d),
         )
+    except OSError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not save the menu change") from error
     return item

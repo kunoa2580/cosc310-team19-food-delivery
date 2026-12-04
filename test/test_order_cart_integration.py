@@ -1,11 +1,12 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.errors import InvalidCartError
+from app.errors import CheckoutCustomerInactiveError, InvalidCartError
 from app.main import create_app
 from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
@@ -58,6 +59,42 @@ def test_checkout_with_real_cart_creates_order_and_clears_cart(client):
     assert client.get(f"/orders/{order['order_id']}").json() == order
 
 
+def test_overlapping_checkouts_place_only_one_order(client, monkeypatch):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    checkout_path = f"/customers/{customer_id}/checkout"
+    first_saved = Event()
+    finish_first = Event()
+    second_started = Event()
+    original_save = order_service.order_repo.order_repo_create
+
+    def pause_after_save(record):
+        order = original_save(record)
+        if not first_saved.is_set():
+            first_saved.set()
+            assert finish_first.wait(5)
+        return order
+
+    def second_checkout():
+        second_started.set()
+        return client.post(checkout_path)
+
+    monkeypatch.setattr(order_service.order_repo, "order_repo_create", pause_after_save)
+    with ThreadPoolExecutor(max_workers=2) as requests:
+        first = requests.submit(client.post, checkout_path)
+        try:
+            assert first_saved.wait(5)
+            second = requests.submit(second_checkout)
+            assert second_started.wait(5)
+        finally:
+            finish_first.set()
+
+        assert first.result(timeout=5).status_code == 201
+        assert second.result(timeout=5).status_code == 400
+
+    assert len(client.get(f"/customers/{customer_id}/orders").json()) == 1
+
+
 def test_checkout_keeps_cart_and_allows_retry_after_partial_cart_write(client, tmp_path, monkeypatch):
     customer_id = register_customer(client)
     assert client.post("/cart/add/1/2/2").status_code == 201
@@ -88,6 +125,40 @@ def test_checkout_keeps_cart_and_allows_retry_after_partial_cart_write(client, t
     assert retried.status_code == 201
     assert client.get(history_path).json() == [retried.json()]
     assert client.get("/cart/view/").json()["items"] == []
+
+
+def test_unavailable_restaurant_rejects_cart_add_and_checkout(client):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    original_cart = client.get("/cart/view/").json()
+
+    manager = restaurant_headers(client)
+    changed = client.patch("/restaurants/1", json={"availability": False}, headers=manager)
+    assert changed.status_code == 200
+
+    assert client.post("/cart/add/1/2/1").status_code == 409
+    assert client.post(f"/customers/{customer_id}/checkout").status_code == 400
+    assert client.get("/cart/view/").json() == original_cart
+    assert client.get(f"/customers/{customer_id}/orders").json() == []
+
+
+def test_menu_update_failure_keeps_previous_menu(client, tmp_path, monkeypatch):
+    manager = restaurant_headers(client)
+    menu_path = tmp_path / "menu_items.json"
+    before = menu_path.read_bytes()
+
+    def interrupted_write(records, target, **options):
+        target.write("[")
+        raise OSError("Simulated interrupted menu write")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(json, "dump", interrupted_write)
+        failed = client.patch("/restaurant/1/menu-items/update/2", json={"price": 6.0}, headers=manager)
+
+    assert failed.status_code == 500
+    assert menu_path.read_bytes() == before
+    assert not menu_path.with_suffix(".tmp").exists()
+    assert client.get("/restaurant/1/menu-items/2").json()["price"] == 4.99
 
 
 def test_menu_price_change_updates_existing_cart_and_checkout(client):
@@ -190,24 +261,21 @@ def test_changing_the_delivery_address_does_not_rewrite_earlier_orders(client):
     assert client.get(f"/orders/{first['order_id']}").json()["delivery_address"] == "123 Main St"
     assert second["delivery_address"] == "456 Other St"
 
-# Check an active, a deactivated and an unknown account → Confirm only the active one counts as an active customer.
-def test_customer_is_active_only_for_active_customer_accounts(client):
+def test_checkout_service_rejects_deactivated_and_unknown_customers(client):
     customer_id = register_customer(client)
-    assert order_service._customer_is_active(customer_id) is True
-
     update_customer(customer_id, {"is_active": False})
-    assert order_service._customer_is_active(customer_id) is False
 
-    assert order_service._customer_is_active(99) is False
+    for inactive_id in (customer_id, 99):
+        with pytest.raises(CheckoutCustomerInactiveError):
+            order_service.order_service_checkout(inactive_id)
 
 
-# The cart service returns items from two restaurants (it normally rejects this) → Confirm _get_active_cart still rejects it.
 def test_get_active_cart_rejects_items_from_two_restaurants(monkeypatch):
-    def line(item_id, restaurant_id):
-        return SimpleNamespace(item_id=item_id, restaurant_id=restaurant_id, quantity=1)
-
-    fake_cart = SimpleNamespace(items=[line(2, 1), line(3, 2)])
-    monkeypatch.setattr(order_service.cart_service, "cart_view_by_customer_service", lambda customer_id: fake_cart)
+    fake_cart = {"items": [
+        {"item_id": 2, "restaurant_id": 1, "quantity": 1},
+        {"item_id": 3, "restaurant_id": 2, "quantity": 1},
+    ]}
+    monkeypatch.setattr(order_service.cart_repo, "cart_view_by_customer_repo", lambda customer_id: fake_cart)
 
     with pytest.raises(InvalidCartError):
         order_service._get_active_cart(4)
@@ -308,7 +376,7 @@ def test_order_cannot_be_cancelled_once_the_restaurant_is_preparing_it(client):
     assert client.get(order_url).json()["status"] == "preparing"
 
 
-def test_delivery_fulfillment_preserves_the_checkout_snapshot(client, tmp_path):
+def test_delivery_fulfillment_preserves_the_checkout_snapshot(client, tmp_path, monkeypatch):
     customer_id = register_customer(client)
     assert client.post("/cart/add/1/2/2").status_code == 201
     checkout = client.post(f"/customers/{customer_id}/checkout")
@@ -331,6 +399,17 @@ def test_delivery_fulfillment_preserves_the_checkout_snapshot(client, tmp_path):
     assert client.get(order_path).json()["status"] == "out_for_delivery"
     assert client.get(delivery_path).json()["status"] == "out_for_delivery"
 
+    def fail_completion(records):
+        raise OSError("Simulated delivery save failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(order_service.order_repo._store, "save", fail_completion)
+        failed = client.patch(delivery_path, json={"status": "completed"}, headers=manager)
+    assert failed.status_code == 500
+    assert client.get(order_path).json()["status"] == "out_for_delivery"
+    assert client.get(delivery_path).json()["status"] == "out_for_delivery"
+    assert client.get("/reports/revenue", headers=manager).json() == []
+
     completed = client.patch(delivery_path, json={"status": "completed"}, headers=manager)
     assert completed.status_code == 200
     assert completed.json() == {**dispatch.json(), "status": "completed"}
@@ -348,4 +427,9 @@ def test_delivery_fulfillment_preserves_the_checkout_snapshot(client, tmp_path):
     stored = repository.order_repo_get_by_id(original["order_id"])
     assert stored == {**original, "status": "delivered", "delivery": completed.json()}
 
-
+    revenue = client.get("/reports/revenue", headers=manager)
+    assert revenue.status_code == 200
+    assert revenue.json() == [{"restaurant_id": original["restaurant_id"], "revenue": original["total"]}]
+    popular_items = client.get("/reports/popular-items", headers=manager)
+    assert popular_items.status_code == 200
+    assert popular_items.json()[0]["quantity_ordered"] == original["items"][0]["quantity"]

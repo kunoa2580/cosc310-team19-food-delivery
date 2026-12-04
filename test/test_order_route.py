@@ -4,7 +4,7 @@ import pytest
 
 from app.schemas.order import CheckoutCart, CheckoutCartItem
 from app.schemas.account import Registration
-from app.services.account_service import create_account
+from app.services.account_service import Forbidden, create_account
 from app.services import order_service
 
 
@@ -37,8 +37,12 @@ def signed_in(client):
 @pytest.fixture
 def env(monkeypatch):
     fake = FakeCartEnv()
-    monkeypatch.setattr(order_service, "_customer_is_active", lambda customer_id: fake.active)
-    monkeypatch.setattr(order_service, "_get_customer_details", lambda customer_id: fake.customer)
+    def get_customer_details(customer_id):
+        if not fake.active:
+            raise Forbidden("Customer is inactive")
+        return fake.customer
+
+    monkeypatch.setattr(order_service, "_get_customer_details", get_customer_details)
     monkeypatch.setattr(order_service, "_get_active_cart", lambda customer_id: fake.cart)
     monkeypatch.setattr(order_service, "_clear_cart", lambda customer_id: fake.cleared.append(customer_id))
     return fake

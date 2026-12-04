@@ -75,10 +75,11 @@ Restaurant owners can select an unassigned restaurant at signup or create one
 after signing in. A newly created restaurant is assigned to its creator.
 
 Checkout recalculates prices and saves an order snapshot before clearing the
-cart. Order and delivery status changes are saved together during dispatch and
-completion. Checkout uses separate order and cart files, so a cart-clear
-failure triggers an attempt to roll back the order. If the API reports an
-uncertain outcome, check order history before retrying.
+cart for reuse. Unavailable restaurants and menu items are rejected. Order and
+delivery status changes are saved together during dispatch and completion.
+Checkout uses separate order and cart files, so a cart-clear failure triggers
+an attempt to roll back the order. If the API reports an uncertain outcome,
+check order history before retrying.
 
 ## Tests
 
@@ -110,8 +111,11 @@ cosc310-team19-food-delivery/
 
 ## Development
 
-Use one backend worker for the JSON demo data. Sessions are kept in memory, so
-sign in again after restarting the server.
+Use one backend worker for the JSON demo data. An in-process lock keeps each
+workflow's validation and writes together. JSON updates replace the previous
+file after the new data is written. If the process stops between the order
+save and cart clear, check the order history before retrying. Sessions are
+kept in memory, so sign in again after restarting the server.
 
 Track changes in GitHub Issues and the Project Board. Use feature branches,
 include test evidence in pull requests, and request a teammate review before

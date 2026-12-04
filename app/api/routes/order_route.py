@@ -59,7 +59,7 @@ def _require_restaurant_access(account: AccountRead, order: OrderRead) -> None:
         400: {"description": "Cart is empty, its restaurant or an item is unavailable or invalid, or the customer has no delivery address"},
         401: {"description": "Missing, invalid, or expired session"},
         403: {"description": "Customer account is deactivated, or customer_id belongs to another customer"},
-        500: {"description": "The order could not be saved; the cart is unchanged and no order was created"},
+        500: {"description": "Checkout could not be saved or fully rolled back. Check order history if the outcome is uncertain."},
     },
 )
 def order_route_checkout(customer_id: int, account: AccountRead = Depends(auth.customer)) -> OrderRead:
@@ -142,13 +142,15 @@ def order_route_get_by_customer(customer_id: int, account: AccountRead = Depends
     summary="Change the status of an order",
     description=(
         "Moves the order to the next status. Allowed changes: placed to confirmed, confirmed to preparing, "
-        "preparing to ready. out_for_delivery and delivered are set only by the delivery workflow."
+        "preparing to ready. Placed and confirmed orders can also be cancelled. "
+        "Out for delivery and delivered are set only by the delivery workflow."
     ),
     responses={
         401: {"description": "Missing, invalid, or expired session"},
         403: {"description": "The account is a customer, or the order belongs to another restaurant"},
         404: {"description": "Order not found"},
         409: {"description": "The change is not allowed from the order's current status"},
+        500: {"description": "The order status could not be saved"},
     },
 )
 def order_route_update_status(
@@ -171,6 +173,8 @@ def order_route_update_status(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(e),
         )
+    except OrderPersistenceError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(error)) from error
 
     
 
@@ -187,6 +191,7 @@ def order_route_update_status(
         403: {"description": "The order belongs to another customer"},
         404: {"description": "Order not found"},
         409: {"description": "The order can no longer be cancelled"},
+        500: {"description": "The order status could not be saved"},
     },
 )
 def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.customer)) -> OrderRead:
@@ -202,6 +207,8 @@ def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.custom
             status_code=status.HTTP_409_CONFLICT,
             detail=str(e),
         )
+    except OrderPersistenceError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(error)) from error
 
 
 @router.post(

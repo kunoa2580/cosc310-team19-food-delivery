@@ -5,6 +5,11 @@ from app.schemas.menu_item import MenuItemUpdate
 from app.schemas.restaurant import RestaurantUpdate
 from app.services import order_service
 from app.services.account_service import Forbidden
+from app.services.delivery_service import (
+    delivery_service_assign_driver,
+    delivery_service_create,
+    delivery_service_update_status,
+)
 from app.services.order_service import (
     ORDER_STATUSES,
     order_service_cancel,
@@ -40,8 +45,12 @@ def env(monkeypatch):
         fake.cart_requested.append(customer_id)
         return fake.cart
 
-    monkeypatch.setattr(order_service, "_customer_is_active", lambda customer_id: fake.active)
-    monkeypatch.setattr(order_service, "_get_customer_details", lambda customer_id: fake.customer)
+    def get_customer_details(customer_id):
+        if not fake.active:
+            raise Forbidden("Customer is inactive")
+        return fake.customer
+
+    monkeypatch.setattr(order_service, "_get_customer_details", get_customer_details)
     monkeypatch.setattr(order_service, "_get_active_cart", get_cart)
     monkeypatch.setattr(order_service, "_clear_cart", lambda customer_id: fake.cleared.append(customer_id))
     return fake
@@ -313,19 +322,35 @@ EXPECTED_TRANSITIONS = {
 
 
 # Every (current status, new status) pair is checked.
-# source="delivery" is used so the table itself is tested, including the delivery-only statuses.
 @pytest.mark.parametrize("current", ORDER_STATUSES)
 @pytest.mark.parametrize("new", ORDER_STATUSES)
 def test_transition_follows_the_allowed_table(env, current, new):
     order = order_service_checkout(7)
-    order_service.order_repo.order_repo_update(order.order_id, {"status": current})
+    changes = {"status": current}
+    if new in ("out_for_delivery", "delivered"):
+        changes["delivery"] = {
+            "delivery_id": order.order_id,
+            "order_id": order.order_id,
+            "status": "pending" if new == "out_for_delivery" else "out_for_delivery",
+            "driver_name": "Alex",
+            "delivery_address": order.delivery_address,
+        }
+    order_service.order_repo.order_repo_update(order.order_id, changes)
+
+    def transition():
+        if new == "out_for_delivery":
+            delivery_service_update_status(order.order_id, "out_for_delivery")
+        elif new == "delivered":
+            delivery_service_update_status(order.order_id, "completed")
+        else:
+            order_service_transition(order.order_id, new)
 
     if new in EXPECTED_TRANSITIONS[current]:
-        assert order_service_transition(order.order_id, new, source="delivery").status == new
+        transition()
         assert order_service_get_by_id(order.order_id).status == new
     else:
         with pytest.raises(InvalidOrderTransitionError):
-            order_service_transition(order.order_id, new, source="delivery")
+            transition()
         assert order_service_get_by_id(order.order_id).status == current
 
 
@@ -346,8 +371,13 @@ def test_transition_staff_cannot_set_delivery_only_status(env, delivery_status):
 def test_transition_delivery_can_move_ready_to_out_for_delivery_then_delivered(env):
     order = order_service_checkout(7)
     order_service.order_repo.order_repo_update(order.order_id, {"status": "ready"})
-    assert order_service_transition(order.order_id, "out_for_delivery", source="delivery").status == "out_for_delivery"
-    assert order_service_transition(order.order_id, "delivered", source="delivery").status == "delivered"
+    delivery_service_create(order.order_id)
+    delivery_service_assign_driver(order.order_id, "Alex")
+    assert delivery_service_update_status(order.order_id, "out_for_delivery").status == "out_for_delivery"
+    assert order_service_get_by_id(order.order_id).status == "out_for_delivery"
+
+    assert delivery_service_update_status(order.order_id, "completed").status == "completed"
+    assert order_service_get_by_id(order.order_id).status == "delivered"
 
 
 def test_transition_unknown_status_is_rejected(env):

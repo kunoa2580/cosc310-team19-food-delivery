@@ -9,6 +9,8 @@ from app.errors import (
     MenuItemIsNotAvailableError,
     MenuItemNotFoundError,
     MenuItemRestaurantNotFoundError,
+    RestaurantNotFoundError,
+    RestaurantUnavailableError,
 )
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.schemas.account import AccountRead
@@ -28,6 +30,10 @@ router = APIRouter(tags=["Shopping Cart"], responses={
     status_code=status.HTTP_201_CREATED,
     response_model=ShoppingCartRead,
     summary="Add a menu item to the signed-in customer's cart",
+    responses={
+        400: {"description": "Cart already contains items from another restaurant"},
+        409: {"description": "Restaurant or menu item is unavailable"},
+    },
 )
 def add_item(
     restaurant_id: int,
@@ -39,9 +45,14 @@ def add_item(
         return service.cart_add_item_to_cart_service(account.id, restaurant_id, item_id, quantity)
     except CartRestaurantMismatchError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    except (MenuItemNotFoundError, MenuItemRestaurantNotFoundError, CartNotFoundError) as error:
+    except (
+        MenuItemNotFoundError,
+        MenuItemRestaurantNotFoundError,
+        RestaurantNotFoundError,
+        CartNotFoundError,
+    ) as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except MenuItemIsNotAvailableError as error:
+    except (MenuItemIsNotAvailableError, RestaurantUnavailableError) as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     except ValidationError as error:
         raise HTTPException(

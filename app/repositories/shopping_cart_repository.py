@@ -1,5 +1,3 @@
-import json
-
 from app.repositories.json_store import JsonStore
 
 
@@ -10,11 +8,7 @@ class ShoppingCartRepository:
         self._store = JsonStore("shopping_cart.json", data_path)
 
     def _load(self) -> list[dict]:
-        path = self._store.path()
-        if not path.exists():
-            return []
-        with path.open(encoding="utf-8") as source:
-            return json.load(source)
+        return self._store.load()
 
     def _save(self, records: list[dict]) -> None:
         self._store.save(records)

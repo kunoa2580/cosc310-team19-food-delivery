@@ -41,6 +41,10 @@ class CartNotFoundError(Exception):
 class CartRestaurantMismatchError(Exception):
     pass
 
+
+class RestaurantUnavailableError(Exception):
+    pass
+
 class ResourceInUseError(Exception):
     pass
 

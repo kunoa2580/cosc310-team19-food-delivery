@@ -179,11 +179,11 @@ async function openDetails(id) {
     ];
     fields.forEach(function (field) { list.append(textNode("dt", field[0]), textNode("dd", field[1])); });
     details.appendChild(list);
-    renderMenu("customer-menu", items, false);
+    renderMenu("customer-menu", items, false, restaurant.availability);
     showView("details-view");
 }
 
-function renderMenu(containerId, items, management) {
+function renderMenu(containerId, items, management, restaurantAvailable = true) {
     const container = element(containerId);
     container.replaceChildren();
     if (items.length === 0) emptyMessage(container, "No menu items yet.");
@@ -197,7 +197,7 @@ function renderMenu(containerId, items, management) {
                 actionButton("Delete", function () { return deleteMenuItem(item); }, "danger"));
             card.appendChild(actions);
         }
-        else if (account?.role === "customer" && item.availability) {
+        else if (account?.role === "customer" && restaurantAvailable && item.availability) {
             card.appendChild(actionButton("Add to cart", function () { return addToCart(item); }));
         }
         container.appendChild(card);

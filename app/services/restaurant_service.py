@@ -7,7 +7,8 @@ from app.repositories.restaurant_repository import (
 from app.schemas.account import AccountRead
 from app.schemas.restaurant import RestaurantCreate, RestaurantUpdate, RestaurantRead
 from app.errors import DuplicateRestaurantError, RestaurantNotFoundError, ResourceInUseError
-from app.repositories.account_repository import AccountRepository, account_lock
+from app.repositories.account_repository import AccountRepository
+from app.repositories.json_store import data_lock
 from app.repositories.menu_item_repository import MenuItemRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
@@ -26,35 +27,38 @@ def require_unique_restaurant_name(name: str, other_names: Iterable[str]) -> Non
 
 
 def restaurant_service_update(restaurant_id: int, updates: RestaurantUpdate) -> RestaurantRead:
-    restaurant_service_get_by_id(restaurant_id)
-    changes = updates.model_dump(exclude_unset=True, exclude_none = True) #excluding updates with unfilled values
+    with data_lock:
+        restaurant_service_get_by_id(restaurant_id)
+        changes = updates.model_dump(exclude_unset=True, exclude_none = True) #excluding updates with unfilled values
 
-    if "name" in changes:
-        require_unique_restaurant_name(
-            changes["name"],
-            (restaurant["name"] for restaurant in restaurant_repo.restaurant_repo_list()
-             if restaurant["id"] != restaurant_id),
-        )
+        if "name" in changes:
+            require_unique_restaurant_name(
+                changes["name"],
+                (restaurant["name"] for restaurant in restaurant_repo.restaurant_repo_list()
+                 if restaurant["id"] != restaurant_id),
+            )
 
-    restaurant = restaurant_repo.restaurant_repo_update_by_id(restaurant_id, changes)
-    if restaurant is None:
-        raise RestaurantNotFoundError(f"Restaurant with id {restaurant_id} was not found.")
-    return RestaurantRead(**restaurant)
+        restaurant = restaurant_repo.restaurant_repo_update_by_id(restaurant_id, changes)
+        if restaurant is None:
+            raise RestaurantNotFoundError(f"Restaurant with id {restaurant_id} was not found.")
+        return RestaurantRead(**restaurant)
+
 
 def restaurant_service_create(new_restaurant: RestaurantCreate) -> RestaurantRead:
+    with data_lock:
 
-    restaurants = restaurant_repo.restaurant_repo_list()
-    require_unique_restaurant_name(new_restaurant.name, (restaurant["name"] for restaurant in restaurants))
+        restaurants = restaurant_repo.restaurant_repo_list()
+        require_unique_restaurant_name(new_restaurant.name, (restaurant["name"] for restaurant in restaurants))
 
-    restaurant = restaurant_repo.restaurant_repo_create(
-        new_restaurant.model_dump()
-    )
+        restaurant = restaurant_repo.restaurant_repo_create(
+            new_restaurant.model_dump()
+        )
 
-    return RestaurantRead(**restaurant)
+        return RestaurantRead(**restaurant)
 
 
 def restaurant_service_create_for_account(new_restaurant: RestaurantCreate, account: AccountRead) -> RestaurantRead:
-    with account_lock:
+    with data_lock:
         restaurant = restaurant_service_create(new_restaurant)
         if account.role == "restaurant":
             try:
@@ -95,7 +99,7 @@ def restaurant_service_get_by_cuisine(cuisine: str) -> list[RestaurantRead]:
     return matched
 
 def restaurant_service_delete(restaurant_id: int) -> None:
-    with account_lock:
+    with data_lock:
         restaurant_service_get_by_id(restaurant_id)
 
         if (
