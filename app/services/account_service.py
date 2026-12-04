@@ -30,10 +30,6 @@ class AccountNotFound(AccountError):
     pass
 
 
-def register(payload: Registration) -> AccountRead:
-    return create_account(payload)
-
-
 def _claimed_restaurant_ids() -> set[int]:
     return {
         restaurant_id

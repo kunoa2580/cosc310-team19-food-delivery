@@ -1,9 +1,11 @@
 """Trusted local provisioning: python -m app.provision_account."""
 import argparse
 from getpass import getpass
-from app.schemas.account import Registration
-from app.services.account_service import create_account
-from app.repositories.restaurant_repository import RestaurantRepository
+from pydantic import ValidationError
+
+from app.errors import RestaurantNotFoundError
+from app.schemas.account import PublicRegistration
+from app.services.account_service import AccountError, register_public
 
 
 def main() -> None:
@@ -13,14 +15,24 @@ def main() -> None:
     parser.add_argument("--name", required=True)
     parser.add_argument("--restaurant-id", type=int, action="append", default=[])
     args = parser.parse_args()
-    for restaurant_id in args.restaurant_id:
-        if RestaurantRepository().restaurant_repo_get_by_id(restaurant_id) is None:
-            parser.error(f"Restaurant {restaurant_id} does not exist")
+    if len(args.restaurant_id) > 1:
+        parser.error("An account can select one restaurant at registration.")
     password = getpass("Password (8-128 characters): ")
     if password != getpass("Confirm password: "):
         parser.error("Passwords do not match")
-    account = create_account(Registration(name=args.name, email=args.user_id, password=password),
-                             role=args.role, restaurant_ids=args.restaurant_id)
+    try:
+        registration = PublicRegistration(
+            name=args.name,
+            email=args.user_id,
+            password=password,
+            role=args.role,
+            restaurant_id=args.restaurant_id[0] if args.restaurant_id else None,
+        )
+        account = register_public(registration)
+    except ValidationError as error:
+        parser.error(", ".join(detail["msg"] for detail in error.errors()))
+    except (AccountError, RestaurantNotFoundError) as error:
+        parser.error(str(error))
     print(f"Created {account.role} account {account.id}")
 
 

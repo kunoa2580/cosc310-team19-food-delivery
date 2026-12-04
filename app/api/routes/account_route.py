@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from app.api.auth import current_account, customer, session_token
 from app.errors import RestaurantNotFoundError
-from app.schemas.account import AccountRead, Registration, Login, ProfileUpdate, AddressUpdate
+from app.schemas.account import AccountRead, Login, ProfileUpdate, AddressUpdate
 from app.schemas.account import LoginRead, PublicRegistration, SessionRead
 from app.schemas.restaurant import RestaurantOwnershipOption
 from app.services import account_service as service
@@ -13,13 +13,6 @@ router = APIRouter(tags=["Accounts"], responses={
     403: {"description": "Account is deactivated or has the wrong role"},
     422: {"description": "Invalid request fields; input values are not echoed"},
 })
-
-
-@router.post("/customers", response_model=AccountRead, status_code=201,
-             responses={409: {"description": "Email already registered"}},
-             summary="Register a customer; role is always customer")
-def register(body: Registration) -> AccountRead:
-    return service.register(body)
 
 
 @router.post(

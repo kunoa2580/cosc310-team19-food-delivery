@@ -9,10 +9,6 @@ let account = null;
 let sessionToken = "";
 let cart = null;
 let viewedRestaurantId = null;
-let localMenuEdits = false;
-
-// Shared credentials for the demo customer. This account is separate from personal accounts.
-const demoCustomer = { email: "customer@demo.com", password: "demo-customer-123" };
 
 function element(id) {
     return document.getElementById(id);
@@ -34,10 +30,6 @@ function canEditRestaurant(restaurantId) {
         (account?.role === "restaurant" && account.restaurant_ids.includes(restaurantId));
 }
 
-function canEditMenu(restaurantId = selectedRestaurant?.id) {
-    return localMenuEdits || canEditRestaurant(restaurantId);
-}
-
 function showView(id) {
     const isCustomer = account?.role === "customer";
     const canEditSelectedRestaurant = selectedRestaurant
@@ -52,12 +44,13 @@ function showView(id) {
     element("open-cart").hidden = !isCustomer || id === "cart-view";
     element("open-account").hidden = !isCustomer || id === "account-view";
     element("sign-out").hidden = !account;
-    element("management-sign-in-hint").hidden = !managementView || canManageRestaurants() || localMenuEdits;
+    element("management-sign-in-hint").hidden = !managementView || canManageRestaurants();
     element("new-restaurant").hidden = !canManageRestaurants();
     element("restaurant-fields").disabled = !canEditSelectedRestaurant;
     element("restaurant-actions").hidden = !canEditSelectedRestaurant;
-    element("new-menu-item").hidden = !canEditMenu();
-    element("menu-editor").hidden = !canEditMenu();
+    const canEditSelectedMenu = canEditRestaurant(selectedRestaurant?.id);
+    element("new-menu-item").hidden = !canEditSelectedMenu;
+    element("menu-editor").hidden = !canEditSelectedMenu;
     element("open-reports").hidden = !canViewReports() || id === "reports-view";
 }
 
@@ -249,9 +242,7 @@ function showManagement() {
     container.replaceChildren();
     if (restaurants.length === 0) emptyMessage(container, "No restaurants yet.");
     restaurants.forEach(function (restaurant) {
-        let action = "View restaurant and menu";
-        if (canEditRestaurant(restaurant.id)) action = "Edit restaurant and menu";
-        else if (canEditMenu(restaurant.id)) action = "Edit menu";
+        const action = canEditRestaurant(restaurant.id) ? "Edit restaurant and menu" : "View restaurant and menu";
         const card = actionButton("", function () { return selectRestaurant(restaurant.id); }, "card restaurant-card");
         card.append(
             textNode("strong", restaurant.name),
@@ -264,8 +255,7 @@ function showManagement() {
 }
 
 async function browseManagement() {
-    const [config] = await Promise.all([api("/ui-config"), loadRestaurants()]);
-    localMenuEdits = config.local_menu_edits;
+    await loadRestaurants();
     showManagement();
 }
 
@@ -297,7 +287,7 @@ async function selectRestaurant(id) {
     element("save-restaurant").textContent = "Save restaurant changes";
     fillForm("restaurant-form", restaurant);
     element("menu-workspace").hidden = false;
-    renderMenu("manager-menu", menuItems, canEditMenu());
+    renderMenu("manager-menu", menuItems, canEditRestaurant(restaurant.id));
     resetMenuForm();
     showView("manage-restaurant-view");
 }
@@ -348,7 +338,7 @@ function editMenuItem(item) {
 
 async function refreshMenu() {
     menuItems = await managementMenu(selectedRestaurant.id);
-    renderMenu("manager-menu", menuItems, canEditMenu());
+    renderMenu("manager-menu", menuItems, canEditRestaurant(selectedRestaurant.id));
 }
 
 async function saveMenuItem() {
@@ -498,35 +488,42 @@ element("account-login").addEventListener("submit", function (event) {
     run(function () { return signIn(credentials); });
 });
 
-bindClick("demo-sign-in", async function () {
+async function signInDemoAccount(role) {
+    const accounts = await api("./demo-accounts.json");
+    const registration = { ...accounts[role], role };
+    const credentials = { email: registration.email, password: registration.password };
+    const login = () => api("/auth/login", "POST", credentials);
     let result;
     try {
-        result = await api("/auth/login", "POST", demoCustomer);
+        result = await login();
     } catch (error) {
         if (error.status !== 401) throw error;
+        let conflict;
         try {
-            await api("/customers", "POST", { name: "Demo Customer", ...demoCustomer });
+            await api("/auth/register", "POST", registration);
         } catch (registrationError) {
-            // Another demo visitor may have registered the shared account first.
             if (registrationError.status !== 409) throw registrationError;
+            // Another visitor may already have registered this shared demo account.
+            conflict = registrationError;
         }
-        result = await api("/auth/login", "POST", demoCustomer);
+        try {
+            result = await login();
+        } catch (loginError) {
+            if (conflict && loginError.status === 401) throw conflict;
+            throw loginError;
+        }
+    }
+    const { account: signedInAccount } = result;
+    if (signedInAccount.role !== role ||
+        (role === "restaurant" && !signedInAccount.restaurant_ids.includes(registration.restaurant_id))) {
+        throw new Error("This demo account has different permissions. Use the regular sign-in form.");
     }
     await showSignedInAccount(result);
-});
-
-async function signInDemoStaff(role) {
-    const staff = await api("./demo-staff.json");
-    try {
-        await signIn(staff[role]);
-    } catch (error) {
-        if (error.status !== 401) throw error;
-        throw new Error("Demo staff accounts need to be set up. Run python -m app.provision_demo_staff.");
-    }
 }
 
-bindClick("demo-restaurant-sign-in", function () { return signInDemoStaff("restaurant"); });
-bindClick("demo-admin-sign-in", function () { return signInDemoStaff("admin"); });
+bindClick("demo-sign-in", function () { return signInDemoAccount("customer"); });
+bindClick("demo-restaurant-sign-in", function () { return signInDemoAccount("restaurant"); });
+bindClick("demo-admin-sign-in", function () { return signInDemoAccount("admin"); });
 
 element("profile-form").addEventListener("submit", function (event) {
     event.preventDefault();

@@ -1,10 +1,12 @@
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.errors import InvalidCartError
-from app.main import create_app, create_local_demo_app
+from app.main import create_app
 from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.schemas.account import Registration
@@ -23,7 +25,7 @@ def register_customer(client, email="alice@example.com", delivery_address="123 M
     body = {"name": "Alice", "email": email, "password": "correct-password"}
     if delivery_address is not None:
         body["delivery_address"] = delivery_address
-    response = client.post("/customers", json=body)
+    response = client.post("/auth/register", json=body)
     assert response.status_code == 201
     token = client.post(
         "/auth/login",
@@ -37,7 +39,8 @@ def register_customer(client, email="alice@example.com", delivery_address="123 M
 # The shopping cart is cleared, and the order can be retrieved.
 def test_checkout_with_real_cart_creates_order_and_clears_cart(client):
     customer_id = register_customer(client)
-    assert client.post("/cart/add/1/2/2").status_code == 201
+    cart = client.post("/cart/add/1/2/2")
+    assert cart.status_code == 201
 
     response = client.post(f"/customers/{customer_id}/checkout")
     assert response.status_code == 201
@@ -49,9 +52,42 @@ def test_checkout_with_real_cart_creates_order_and_clears_cart(client):
         {"item_id": 2, "name": "Iced Peach Black Tea Lemonade", "unit_price": 4.99, "quantity": 2}
     ]
 
-    assert client.get("/cart/view/").json()["items"] == []
-
+    cleared_cart = client.get("/cart/view/").json()
+    assert cleared_cart["cart_id"] == cart.json()["cart_id"]
+    assert cleared_cart["items"] == []
     assert client.get(f"/orders/{order['order_id']}").json() == order
+
+
+def test_checkout_keeps_cart_and_allows_retry_after_partial_cart_write(client, tmp_path, monkeypatch):
+    customer_id = register_customer(client)
+    assert client.post("/cart/add/1/2/2").status_code == 201
+    cart = client.get("/cart/view/").json()
+    cart_path = tmp_path / "shopping_cart.json"
+    before = cart_path.read_bytes()
+    checkout_path = f"/customers/{customer_id}/checkout"
+    history_path = f"/customers/{customer_id}/orders"
+    write_json = json.dump
+
+    def fail_during_cart_write(records, target, **options):
+        # Interrupt the cart write after it starts while allowing the order save and rollback.
+        if Path(target.name) in (cart_path, cart_path.with_suffix(".tmp")):
+            target.write("[")
+            raise OSError("Simulated interrupted cart write")
+        return write_json(records, target, **options)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(json, "dump", fail_during_cart_write)
+        failed = client.post(checkout_path)
+
+    assert failed.status_code == 500
+    assert client.get(history_path).json() == []
+    assert cart_path.read_bytes() == before
+    assert client.get("/cart/view/").json() == cart
+
+    retried = client.post(checkout_path)
+    assert retried.status_code == 201
+    assert client.get(history_path).json() == [retried.json()]
+    assert client.get("/cart/view/").json()["items"] == []
 
 
 def test_menu_price_change_updates_existing_cart_and_checkout(client):
@@ -75,26 +111,33 @@ def test_menu_price_change_updates_existing_cart_and_checkout(client):
     assert order["total"] == 12.0
 
 
-def test_local_demo_menu_edits_update_existing_cart_and_keep_regular_route_protected(client):
-    path = "/restaurant/1/menu-items/update/2"
-    assert client.patch(path, json={"price": 5.0}).status_code == 401
+def test_restaurant_and_menu_edits_require_the_right_account(client):
+    restaurant = "/restaurants/1"
+    menu_item = "/restaurant/1/menu-items/update/2"
+    edits = [(restaurant, {"opening_hours": "9am to 5pm"}), (menu_item, {"price": 5.0})]
+
+    with TestClient(client.app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as localhost:
+        for path, changes in edits:
+            assert localhost.patch(path, json=changes).status_code == 401
+
     register_customer(client)
-    assert client.patch(path, json={"price": 5.0}).status_code == 403
+    for path, changes in edits:
+        assert client.patch(path, json=changes).status_code == 403
+
     assert client.post("/cart/add/1/2/2").status_code == 201
+    other_owner = restaurant_headers(client, restaurant_ids=(2,), email="other-shop@example.com")
+    owner = restaurant_headers(client)
+    for path, changes in edits:
+        assert client.patch(path, json=changes, headers=other_owner).status_code == 403
+        assert client.patch(path, json=changes, headers=owner).status_code == 200
+    assert client.get("/cart/view/").json()["subtotal"] == 10.0
 
-    application = create_local_demo_app()
-    with TestClient(application, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as demo:
-        assert demo.get("/ui-config").json() == {"local_menu_edits": True}
-        assert demo.get("/cart/view/").status_code == 401
-        assert demo.patch(path, json={"price": ""}).status_code == 422
-        assert demo.patch(path, json={"price": 5.0}).status_code == 200
-        assert client.get("/cart/view/").json()["subtotal"] == 10.0
-        assert demo.patch(path, json={"price": 10.0}).status_code == 200
-        assert client.get("/cart/view/").json()["subtotal"] == 20.0
-
-    with TestClient(application, base_url="http://127.0.0.1", client=("192.0.2.1", 50000)) as remote:
-        assert remote.get("/ui-config").json() == {"local_menu_edits": False}
-        assert remote.patch(path, json={"price": 15.0}).status_code == 403
+    credentials = {"email": "admin@example.com", "password": "correct-password"}
+    create_account(Registration(name="Admin", **credentials), role="admin")
+    token = client.post("/auth/login", json=credentials).json()["access_token"]
+    admin = {"Authorization": f"Bearer {token}"}
+    for path, changes in edits:
+        assert client.patch(path, json=changes, headers=admin).status_code == 200
 
 
 # Sign in a customer who has no active cart → Place order → Confirm it is rejected with 400 and no order is created.
@@ -215,14 +258,14 @@ def test_Lucas_Liu_integration_test(client):
 
         
 
-def restaurant_headers(client, restaurant_ids=(1,)):
+def restaurant_headers(client, restaurant_ids=(1,), email="shop@example.com"):
     create_account(
-        Registration(name="Shop", email="shop@example.com", password="correct-password"),
+        Registration(name="Shop", email=email, password="correct-password"),
         role="restaurant",
         restaurant_ids=list(restaurant_ids),
     )
     token = client.post(
-        "/auth/login", json={"email": "shop@example.com", "password": "correct-password"}
+        "/auth/login", json={"email": email, "password": "correct-password"}
     ).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 

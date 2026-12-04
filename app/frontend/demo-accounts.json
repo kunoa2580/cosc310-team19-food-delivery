@@ -1,0 +1,18 @@
+{
+    "customer": {
+        "name": "Demo Customer",
+        "email": "customer@demo.com",
+        "password": "demo-customer-123"
+    },
+    "restaurant": {
+        "name": "Demo Restaurant Owner",
+        "email": "owner@demo.com",
+        "password": "demo-owner-123",
+        "restaurant_id": 1
+    },
+    "admin": {
+        "name": "Demo Admin",
+        "email": "admin@demo.com",
+        "password": "demo-admin-123"
+    }
+}

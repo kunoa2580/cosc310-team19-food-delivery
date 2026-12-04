@@ -65,12 +65,6 @@ def require_restaurant_editor(
     return account
 
 
-def require_menu_editor(
-    restaurant_id: int,
-    account: AccountRead = Depends(restaurant_or_admin),
-) -> None:
-    require_restaurant_access(account, restaurant_id)
-
 # did not use yet 
 
 def delivery_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:

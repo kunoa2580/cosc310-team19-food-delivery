@@ -20,7 +20,6 @@ class CartStore(Protocol):
     def cart_edit_item_repo(self, customer_id: int, item_id: int, quantity: int) -> dict | None: ...
     def cart_empty_items_repo(self, customer_id: int) -> dict | None: ...
     def cart_repo_get_create_cart(self, customer_id: int) -> bool: ...
-    def cart_close_repo(self, customer_id: int) -> dict | None:...
 """ Desgin approach  """
 
 class shopping_cart_service():
@@ -130,11 +129,3 @@ class shopping_cart_service():
         require_active_customer(customer_id)
         cart = self.cart_view_by_customer_service(customer_id)
         return cart.total
-    
-    # checkout service call for 
-    def cart_close_service(self, customer_id: int) -> ShoppingCartRead:
-        require_active_customer(customer_id)
-        cart = self.repository.cart_close_repo(customer_id)
-        if cart is None:
-            raise CartNotFoundError(f"No active cart for customer {customer_id}")
-        return self._to_read(cart)

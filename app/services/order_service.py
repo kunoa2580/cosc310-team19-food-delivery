@@ -75,6 +75,30 @@ def _get_active_cart(customer_id: int) -> CheckoutCart:
 def _clear_cart(customer_id: int) -> None:
     cart_service.cart_empty_items_service(customer_id)
 
+
+def _build_order_items(cart: CheckoutCart) -> list[OrderItemRead]:
+    lines: list[OrderItemRead] = []
+    for cart_item in cart.items:
+        if cart_item.quantity <= 0:
+            raise InvalidCartError(f"Invalid quantity for item {cart_item.item_id}")
+        try:
+            menu_item = menu_service_get_by_id(cart.restaurant_id, cart_item.item_id)
+        except MenuItemNotFoundError:
+            raise InvalidCartError(f"Item {cart_item.item_id} no longer exists")
+        if not menu_item.availability:
+            raise InvalidCartError(f"Item {cart_item.item_id} is not available")
+        # Copy the name and price into the order so later menu changes do not alter it.
+        lines.append(
+            OrderItemRead(
+                item_id=menu_item.item_id,
+                name=menu_item.name,
+                unit_price=menu_item.price,
+                quantity=cart_item.quantity,
+            )
+        )
+    return lines
+
+
 # US1 Checkout: turn the customer's active cart into a saved order.
 # 1. Validate the customer, cart, restaurant, menu items and quantities (nothing is written yet).
 # 2. Read names and prices from the current menu, never from the cart, and compute the total.
@@ -98,26 +122,7 @@ def order_service_checkout(customer_id: int) -> OrderRead:
     if not restaurant.availability:
         raise InvalidCartError(f"Restaurant {cart.restaurant_id} is not available")
 
-    lines = []
-    for cart_item in cart.items:
-        if cart_item.quantity <= 0:
-            raise InvalidCartError(f"Invalid quantity for item {cart_item.item_id}")
-        try:
-            menu_item = menu_service_get_by_id(cart.restaurant_id, cart_item.item_id)
-        except MenuItemNotFoundError:
-            raise InvalidCartError(f"Item {cart_item.item_id} no longer exists")
-        if not menu_item.availability:
-            raise InvalidCartError(f"Item {cart_item.item_id} is not available")
-        # Copy the name and price into the order so later menu changes do not alter it.
-        lines.append(
-            OrderItemRead(
-                item_id=menu_item.item_id,
-                name=menu_item.name,
-                unit_price=menu_item.price,
-                quantity=cart_item.quantity,
-            )
-        )
-
+    lines = _build_order_items(cart)
     total = round(sum(line.unit_price * line.quantity for line in lines), 2)
     # If saving fails for any reason, report one clear error. Nothing below runs,
     # so the cart is not cleared and no order is returned.

@@ -22,7 +22,7 @@ class FakeCartEnv:
 @pytest.fixture
 def signed_in(client):
     response = client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Alice", "email": "alice@example.com", "password": "correct-password"},
     )
     customer_id = response.json()["id"]
@@ -116,7 +116,7 @@ def test_order_route_get_by_id_without_sign_in(client, env, signed_in):
 def test_order_route_get_by_id_of_another_customer(client, env, signed_in):
     created = client.post(f"/customers/{signed_in}/checkout").json()
     client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     )
     token = client.post(
@@ -167,7 +167,7 @@ def test_order_route_get_by_customer_unknown_customer(client, signed_in):
 def test_order_route_get_by_customer_of_another_customer(client, env, signed_in):
     client.post(f"/customers/{signed_in}/checkout")
     other = client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     ).json()["id"]
     response = client.get(f"/customers/{other}/orders")
@@ -314,7 +314,7 @@ def test_order_route_cancel_ineligible_order_returns_409(client, env, signed_in,
 def test_order_route_cancel_another_customers_order_returns_403(client, env, signed_in):
     order = client.post(f"/customers/{signed_in}/checkout").json()
     client.post(
-        "/customers",
+        "/auth/register",
         json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"},
     )
     token = client.post(

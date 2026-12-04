@@ -79,13 +79,6 @@ class FakeCartStore:
         cart["items"] = []
         return cart
 
-    def cart_close_repo(self, customer_id: int) -> dict | None:
-        cart = self._active(customer_id)
-        if cart is None:
-            return None
-        cart["checkout_status"] = True
-        return cart
-
 
 def stub_account(customer_id=CUSTOMER_ID, is_active=True, role="customer"):
     return SimpleNamespace(id=customer_id, name="Test Customer",
@@ -199,13 +192,15 @@ def test_repo_empty_clears_items_but_keeps_the_cart(repository):
     assert repository.cart_view_by_customer_repo(CUSTOMER_ID) is not None
 
 
-def test_repo_close_hides_the_cart_and_allows_a_new_one(repository):
-    repository.cart_repo_get_create_cart(CUSTOMER_ID)
+def test_repo_ignores_previously_closed_carts(repository, empty_carts):
+    cart_path = empty_carts / "shopping_cart.json"
+    closed_cart = {"cart_id": 1, "customer_id": CUSTOMER_ID, "checkout_status": True, "items": []}
+    cart_path.write_text(json.dumps([closed_cart]), encoding="utf-8")
 
-    closed = repository.cart_close_repo(CUSTOMER_ID)
-    assert closed["checkout_status"] is True
     assert repository.cart_view_by_customer_repo(CUSTOMER_ID) is None
     assert repository.cart_repo_get_create_cart(CUSTOMER_ID) is True
+    assert repository.cart_view_by_customer_repo(CUSTOMER_ID)["cart_id"] == 2
+    assert json.loads(cart_path.read_text(encoding="utf-8"))[0] == closed_cart
 
 
 def test_repo_writes_survive_a_new_repository_instance(repository):
@@ -366,15 +361,6 @@ def test_service_remove_delegates_as_a_quantity_of_zero(mocker):
     repo.cart_edit_item_repo.assert_called_once_with(CUSTOMER_ID, 5, 0)
 
 
-def test_service_close_marks_the_cart_checked_out(service, mocker):
-    mocker.patch(f"{SERVICE}.menu_service_get_by_id", return_value=a_menu_item())
-    service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 1, 1)
-
-    assert service.cart_close_service(CUSTOMER_ID).checkout_status is True
-    with pytest.raises(CartNotFoundError):
-        service.cart_view_by_customer_service(CUSTOMER_ID)
-
-
 def test_route_add_returns_201_and_the_service_result(stub_customer_client, mocker):
     mocker.patch.object(cart_route_module.service, "cart_add_item_to_cart_service",
                         return_value=a_cart_read([a_cart_line(quantity=2)], 20.0, 20.0))
@@ -484,7 +470,7 @@ def _first_available_item(data_dir):
 def test_customer_registered_singedin_menu_cart_integration(client, data_dir, empty_carts):
     item = _first_available_item(data_dir)
 
-    registered = client.post("/customers", json={
+    registered = client.post("/auth/register", json={
         "name": "Integration Tester",
         "email": "integration@example.com",
         "password": "Password123",
@@ -518,7 +504,7 @@ def test_customer_registered_singedin_menu_cart_integration(client, data_dir, em
 def test_real_customer_menu_cart_flow_without_mocks(client, tmp_path):
     # Multi-subsystem test, no mocks: real account + real menu data + real cart repository.
     (tmp_path / "shopping_cart.json").write_text("[]")
-    client.post("/customers", json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"})
+    client.post("/auth/register", json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"})
     token = client.post(
         "/auth/login", json={"email": "bob@example.com", "password": "correct-password"}
     ).json()["access_token"]

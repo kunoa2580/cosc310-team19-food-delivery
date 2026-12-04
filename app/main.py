@@ -1,13 +1,11 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.api.routes import account_route
 from app.services.account_service import (
     AccountError, Unauthenticated, Forbidden, AccountConflict, AccountNotFound,
 )
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from app.api.routes import restaurant_route, menu_item_route, order_route, shopping_cart_route
 from app.api.policy import apply_routers
 
 # uvicorn app.main:app --reload
@@ -34,31 +32,11 @@ def health():
     return {"status": "ok"}
 
 
-def is_local_demo_request(request: Request) -> bool:
-    loopback_hosts = {"127.0.0.1", "::1"}
-    return (
-        request.client is not None
-        and request.client.host in loopback_hosts
-        and request.url.hostname in loopback_hosts | {"localhost"}
-    )
-
-
-def require_local_demo_request(request: Request) -> None:
-    if not is_local_demo_request(request):
-        raise Forbidden("Demo menu editing is only available on localhost.")
-
-
-def create_app(*, local_menu_edits: bool = False) -> FastAPI:
+def create_app() -> FastAPI:
     application = FastAPI(title="COSC 310 Team 19 Food Delivery", version="M3")
     application.add_exception_handler(AccountError, account_error)
     application.add_exception_handler(RequestValidationError, validation_error)
-    apply_routers(application) # include all routers and apply their policies so other branch can work without changing the code in other's file
-    if local_menu_edits:
-        application.dependency_overrides[menu_item_route.require_menu_editor] = require_local_demo_request
-
-    @application.get("/ui-config", include_in_schema=False)
-    def ui_config(request: Request) -> dict[str, bool]:
-        return {"local_menu_edits": local_menu_edits and is_local_demo_request(request)}
+    apply_routers(application)
 
     application.add_api_route("/", root)
     application.add_api_route("/health", health)
@@ -68,10 +46,6 @@ def create_app(*, local_menu_edits: bool = False) -> FastAPI:
         name="frontend",
     )
     return application
-
-
-def create_local_demo_app() -> FastAPI:
-    return create_app(local_menu_edits=True)
 
 
 app = create_app()
