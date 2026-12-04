@@ -15,8 +15,10 @@ or leading and trailing spaces.
 The sign-in page's **Create an account** form uses `POST /auth/register`.
 It accepts the exact role values `customer`, `restaurant`, and `admin`.
 Choosing Administrator immediately grants the existing administrative access.
-Restaurant accounts created through the form start with no assigned restaurant
-IDs. The existing `POST /customers` endpoint continues to register customers.
+Restaurant owners can select an unassigned restaurant at signup or choose
+**I’ll create my restaurant later**. Creating a restaurant while signed in as
+an owner assigns it to that account immediately. The existing
+`POST /customers` endpoint continues to register customers.
 
 This is our COSC 310 food-delivery project. Milestone 1 covers restaurant discovery, menu browsing, and restaurant/menu management. Orders and deliveries are planned for later milestones.
 
@@ -68,6 +70,11 @@ Use `python3` instead if that is your system's Python command.
 - Health check: http://127.0.0.1:8000/health
 
 Stop the server with `Ctrl+C`.
+
+For the **Demo restaurant owner** and **Demo admin** sign-in buttons, run
+`python -m app.provision_demo_staff` once with the same data directory as
+Uvicorn. The demo owner manages restaurant #1 and the demo admin can manage
+all restaurants. The buttons use the normal sign-in endpoint.
 
 ## Try the frontend
 

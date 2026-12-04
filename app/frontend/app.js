@@ -29,13 +29,20 @@ function canManageRestaurants() {
     return account?.role === "restaurant" || account?.role === "admin";
 }
 
-function canEditMenu() {
-    return localMenuEdits || canManageRestaurants();
+function canEditRestaurant(restaurantId) {
+    return account?.role === "admin" ||
+        (account?.role === "restaurant" && account.restaurant_ids.includes(restaurantId));
+}
+
+function canEditMenu(restaurantId = selectedRestaurant?.id) {
+    return localMenuEdits || canEditRestaurant(restaurantId);
 }
 
 function showView(id) {
     const isCustomer = account?.role === "customer";
-    const canEditRestaurant = canManageRestaurants();
+    const canEditSelectedRestaurant = selectedRestaurant
+        ? canEditRestaurant(selectedRestaurant.id)
+        : canManageRestaurants();
     const managementView = id === "manage-view" || id === "manage-restaurant-view";
     document.querySelectorAll(".view").forEach(function (view) {
         view.hidden = view.id !== id;
@@ -45,10 +52,10 @@ function showView(id) {
     element("open-cart").hidden = !isCustomer || id === "cart-view";
     element("open-account").hidden = !isCustomer || id === "account-view";
     element("sign-out").hidden = !account;
-    element("management-sign-in-hint").hidden = !managementView || canEditRestaurant || localMenuEdits;
-    element("new-restaurant").hidden = !canEditRestaurant;
-    element("restaurant-fields").disabled = !canEditRestaurant;
-    element("restaurant-actions").hidden = !canEditRestaurant;
+    element("management-sign-in-hint").hidden = !managementView || canManageRestaurants() || localMenuEdits;
+    element("new-restaurant").hidden = !canManageRestaurants();
+    element("restaurant-fields").disabled = !canEditSelectedRestaurant;
+    element("restaurant-actions").hidden = !canEditSelectedRestaurant;
     element("new-menu-item").hidden = !canEditMenu();
     element("menu-editor").hidden = !canEditMenu();
     element("open-reports").hidden = !canViewReports() || id === "reports-view";
@@ -239,12 +246,12 @@ function changedFields(values, original) {
 function showManagement() {
     selectedRestaurant = null;
     const container = element("managed-restaurants");
-    let action = "View restaurant and menu";
-    if (canManageRestaurants()) action = "Edit restaurant and menu";
-    else if (localMenuEdits) action = "Edit menu";
     container.replaceChildren();
     if (restaurants.length === 0) emptyMessage(container, "No restaurants yet.");
     restaurants.forEach(function (restaurant) {
+        let action = "View restaurant and menu";
+        if (canEditRestaurant(restaurant.id)) action = "Edit restaurant and menu";
+        else if (canEditMenu(restaurant.id)) action = "Edit menu";
         const card = actionButton("", function () { return selectRestaurant(restaurant.id); }, "card restaurant-card");
         card.append(
             textNode("strong", restaurant.name),
@@ -283,8 +290,8 @@ async function selectRestaurant(id) {
     const items = await managementMenu(id);
     selectedRestaurant = restaurant;
     menuItems = items;
-    element("delete-restaurant").hidden = false;
-    element("restaurant-form-title").textContent = canManageRestaurants()
+    element("delete-restaurant").hidden = account?.role !== "admin";
+    element("restaurant-form-title").textContent = canEditRestaurant(restaurant.id)
         ? "Edit " + restaurant.name
         : restaurant.name;
     element("save-restaurant").textContent = "Save restaurant changes";
@@ -303,6 +310,11 @@ async function saveRestaurant() {
 
     const path = creating ? "/restaurants" : "/restaurants/" + selectedRestaurant.id;
     const restaurant = await api(path, creating ? "POST" : "PATCH", changes);
+    if (creating && account.role === "restaurant") {
+        // The backend assigned the new restaurant. Refresh the edit permissions for this session.
+        const session = await api("/auth/session");
+        displayAccount(session.account);
+    }
     await loadRestaurants();
     await selectRestaurant(restaurant.id);
     showNotice(creating ? "Restaurant created. You can now add menu items." : "Restaurant changes saved.");
@@ -419,19 +431,45 @@ function displayAccount(value) {
     element("address-form").elements.delivery_address.value = account?.delivery_address || "";
 }
 
+const registrationForm = element("account-register");
+
+function updateRegistrationRestaurantField() {
+    const isOwner = registrationForm.elements.role.value === "restaurant";
+    const selection = registrationForm.elements.restaurant_id;
+    element("registration-restaurant-field").hidden = !isOwner;
+    selection.disabled = !isOwner;
+    selection.value = "";
+    if (isOwner) {
+        run(async function () {
+            const available = await api("/auth/available-restaurants");
+            selection.replaceChildren(
+                new Option("I’ll create my restaurant later", ""),
+                ...available.map(function (restaurant) { return new Option(restaurant.name, restaurant.id); })
+            );
+        });
+    }
+}
+
 function registerSelectedAccount(event) {
     event.preventDefault();
     run(async function () {
         const registration = Object.fromEntries(new FormData(event.target));
+        if (registration.restaurant_id) {
+            registration.restaurant_id = Number(registration.restaurant_id);
+        } else {
+            delete registration.restaurant_id;
+        }
         await api("/auth/register", "POST", registration);
         event.target.reset();
+        updateRegistrationRestaurantField();
         element("registration-panel").open = false;
         element("account-login").elements.email.value = registration.email;
         showNotice("Account created. Sign in above.");
     });
 }
 
-element("account-register").addEventListener("submit", registerSelectedAccount);
+registrationForm.elements.role.addEventListener("change", updateRegistrationRestaurantField);
+registrationForm.addEventListener("submit", registerSelectedAccount);
 
 async function signIn(credentials) {
     await showSignedInAccount(await api("/auth/login", "POST", credentials));
@@ -476,6 +514,19 @@ bindClick("demo-sign-in", async function () {
     }
     await showSignedInAccount(result);
 });
+
+async function signInDemoStaff(role) {
+    const staff = await api("./demo-staff.json");
+    try {
+        await signIn(staff[role]);
+    } catch (error) {
+        if (error.status !== 401) throw error;
+        throw new Error("Demo staff accounts need to be set up. Run python -m app.provision_demo_staff.");
+    }
+}
+
+bindClick("demo-restaurant-sign-in", function () { return signInDemoStaff("restaurant"); });
+bindClick("demo-admin-sign-in", function () { return signInDemoStaff("admin"); });
 
 element("profile-form").addEventListener("submit", function (event) {
     event.preventDefault();
@@ -595,12 +646,26 @@ async function showOrderHistory() {
         card.append(
             textNode("h2", "Order #" + order.order_id),
             placedAt,
+            textNode("p", "Status · " + order.status.replaceAll("_", " "), "muted"),
             renderOrderItems(order),
             textNode("p", "Total $" + order.total.toFixed(2) + " CAD", "price")
         );
+        // The API checks eligibility again because staff may have advanced the order.
+        if (order.status === "placed" || order.status === "confirmed") {
+            card.append(actionButton("Cancel order", function () {
+                return cancelCustomerOrder(order.order_id);
+            }, "danger"));
+        }
         list.appendChild(card);
     }
     showView("order-history-view");
+}
+
+async function cancelCustomerOrder(orderId) {
+    if (!window.confirm(`Cancel order #${orderId}?`)) return;
+    await api(`/orders/${orderId}/cancel`, "POST");
+    await showOrderHistory();
+    showNotice(`Order #${orderId} cancelled.`);
 }
 
 async function addToCart(item) {

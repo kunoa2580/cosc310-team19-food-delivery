@@ -24,6 +24,11 @@ class RestaurantRead(RestaurantCreate):
     id: int = Field(gt=0, description="Server-assigned restaurant identifier.")
 
 
+class RestaurantOwnershipOption(BaseModel):
+    id: int
+    name: str
+
+
 class RestaurantUpdate(BaseModel):
     """Omitted and explicit null fields leave existing values unchanged."""
 
