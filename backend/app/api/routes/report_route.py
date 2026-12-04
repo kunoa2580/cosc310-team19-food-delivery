@@ -1,3 +1,5 @@
+from typing import TypeVar
+
 from fastapi import APIRouter, Depends
 
 from app.api.auth import restaurant_or_admin, delivery_or_admin
@@ -14,6 +16,14 @@ RESPONSES = {
     403: {"description": "Account does not have the required role"},
 }
 
+ReportRow = TypeVar("ReportRow", RestaurantRevenue, ItemPopularity)
+
+
+def _visible_report_rows(rows: list[ReportRow], account: AccountRead) -> list[ReportRow]:
+    if account.role == "admin":
+        return rows
+    return [row for row in rows if row.restaurant_id in account.restaurant_ids]
+
 
 @router.get(
     "/revenue",
@@ -27,10 +37,7 @@ RESPONSES = {
 def report_revenue(
     account: AccountRead = Depends(restaurant_or_admin),
 ) -> list[RestaurantRevenue]:
-    rows = service.revenue()
-    if account.role == "admin":
-        return rows
-    return [row for row in rows if row.restaurant_id in account.restaurant_ids]
+    return _visible_report_rows(service.revenue(), account)
 
 
 @router.get(
@@ -45,10 +52,7 @@ def report_revenue(
 def report_popular_items(
     account: AccountRead = Depends(restaurant_or_admin),
 ) -> list[ItemPopularity]:
-    rows = service.popular_items()
-    if account.role == "admin":
-        return rows
-    return [row for row in rows if row.restaurant_id in account.restaurant_ids]
+    return _visible_report_rows(service.popular_items(), account)
 
 
 @router.get(

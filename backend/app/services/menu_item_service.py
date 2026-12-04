@@ -35,6 +35,14 @@ def menu_service_get_by_id(restaurant_id: int, item_id: int) -> MenuItemRead :
         raise MenuItemNotFoundError(f"No menu item {item_id} on restaurant {restaurant_id}")    
     return MenuItemRead(**record)
 
+
+def menu_service_get_by_keys(keys: set[tuple[int, int]]) -> dict[tuple[int, int], MenuItemRead]:
+    return {
+        key: MenuItemRead(**record)
+        for key, record in menu_repo.menu_repo_get_by_keys(keys).items()
+    }
+
+
 def menu_service_add(restaurant_id: int, payload: MenuItemCreate) -> MenuItemRead:
     with data_lock:
         try:

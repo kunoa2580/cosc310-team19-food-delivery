@@ -4,7 +4,7 @@ from typing import Protocol
 from app.repositories.json_store import data_lock
 from app.schemas.shopping_cart import ShoppingCartRead, ItemInCartCreate
 
-from app.services.menu_item_service import menu_service_get_by_id
+from app.services.menu_item_service import menu_service_get_by_id, menu_service_get_by_keys
 from app.services.account_service import require_active_customer
 from app.services.restaurant_service import restaurant_service_get_by_id
 from app.errors import (
@@ -12,7 +12,6 @@ from app.errors import (
     CartNotFoundError,
     CartRestaurantMismatchError,
     MenuItemIsNotAvailableError,
-    MenuItemNotFoundError,
     RestaurantUnavailableError,
 )
 
@@ -105,11 +104,14 @@ class shopping_cart_service:
             return self._to_read(cart)
 
     def _to_read(self, cart: dict) -> ShoppingCartRead:
+        cart_lines = cart["items"]
+        menu_items = menu_service_get_by_keys({
+            (line["restaurant_id"], line["item_id"]) for line in cart_lines
+        })
         items = []
-        for line in cart["items"]:
-            try:
-                current = menu_service_get_by_id(line["restaurant_id"], line["item_id"])
-            except MenuItemNotFoundError:
+        for line in cart_lines:
+            current = menu_items.get((line["restaurant_id"], line["item_id"]))
+            if current is None:
                 # Keep a missing item visible so the customer can remove it.
                 items.append(line)
             else:

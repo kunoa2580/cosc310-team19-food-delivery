@@ -12,21 +12,6 @@ sample = {
 }
 
 
-def test_order_repo_create_assigns_first_id():
-    repo = OrderRepository()
-    created = repo.order_repo_create(sample)
-    assert created["order_id"] == 1
-    assert created["customer_id"] == 1
-    assert created["items"] == sample["items"]
-
-
-def test_order_repo_create_ids_increase():
-    repo = OrderRepository()
-    first = repo.order_repo_create(sample)
-    second = repo.order_repo_create(sample)
-    assert second["order_id"] == first["order_id"] + 1
-
-
 def test_order_repo_get_by_id():
     repo = OrderRepository()
     created = repo.order_repo_create(sample)
@@ -40,6 +25,7 @@ def test_order_repo_get_by_id_not_found():
 
 def test_order_repo_persists_across_instances():
     created = OrderRepository().order_repo_create(sample)
+    assert created == {**sample, "order_id": 1}
     restarted = OrderRepository()
     assert restarted.order_repo_get_by_id(created["order_id"]) == created
     assert restarted.order_repo_create(sample)["order_id"] == created["order_id"] + 1

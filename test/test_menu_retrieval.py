@@ -33,7 +33,7 @@ def test_menu_service_get_by_id():# get first item from restaruant 1
 
 
 def test_menu_service_get_not_found():# get the item does not exist
-    with pytest.raises(MenuItemNotFoundError):
+    with pytest.raises(MenuItemNotFoundError, match="^No menu item 999999 on restaurant 1$"):
         menu_service_get_by_id(1, 999999)
 
 

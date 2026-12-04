@@ -121,6 +121,10 @@ function actionButton(label, action, className = "") {
     return button;
 }
 
+function bindClick(id, action) {
+    element(id).addEventListener("click", function () { run(action); });
+}
+
 function availableTag(available) {
     return textNode("span", available ? "Available" : "Unavailable", available ? "tag" : "tag closed");
 }
@@ -184,6 +188,20 @@ async function openDetails(id) {
     details.appendChild(list);
     renderMenu("customer-menu", items, false, restaurant.availability);
     showView("details-view");
+}
+
+async function browseRestaurants() {
+    await loadRestaurants();
+    showView("browse-view");
+}
+
+function bindBrowseHandlers() {
+    bindClick("browse-guest", browseRestaurants);
+    bindClick("refresh-restaurants", loadRestaurants);
+    bindClick("back-to-restaurants", browseRestaurants);
+    element("search").addEventListener("input", renderRestaurants);
+    element("cuisine").addEventListener("change", renderRestaurants);
+    element("availability").addEventListener("change", renderRestaurants);
 }
 
 function renderMenu(containerId, items, management, restaurantAvailable = true) {
@@ -367,54 +385,36 @@ async function deleteMenuItem(item) {
     showNotice("Menu item deleted.");
 }
 
-async function browseRestaurants() {
-    await loadRestaurants();
-    showView("browse-view");
-}
-
-function bindClick(id, action) {
-    element(id).addEventListener("click", function () { run(action); });
+function bindManagementHandlers() {
+    bindClick("manage-restaurants", browseManagement);
+    bindClick("open-management", browseManagement);
+    bindClick("new-restaurant", newRestaurant);
+    bindClick("delete-restaurant", deleteRestaurant);
+    bindClick("back-to-management", showManagement);
+    bindClick("back-from-management", function () {
+        if (account) return browseRestaurants();
+        openLogin();
+    });
+    bindClick("refresh-manager", browseManagement);
+    bindClick("new-menu-item", function () {
+        resetMenuForm();
+        element("menu-form").scrollIntoView({ behavior: "smooth" });
+    });
+    bindClick("cancel-menu-edit", resetMenuForm);
+    element("restaurant-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        run(saveRestaurant);
+    });
+    element("menu-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        run(saveMenuItem);
+    });
 }
 
 function openLogin() {
     showView("login-view");
     element("account-login").elements.email.focus();
 }
-
-bindClick("browse-guest", browseRestaurants);
-bindClick("manage-restaurants", browseManagement);
-bindClick("open-management", browseManagement);
-bindClick("guest-sign-in", function () {
-    selectedRestaurant = null;
-    openLogin();
-});
-bindClick("sign-in-to-edit", openLogin);
-bindClick("open-account", function () { showView("account-view"); });
-bindClick("back-from-account", browseRestaurants);
-bindClick("open-order-history", showOrderHistory);
-bindClick("back-from-order-history", function () { showView("account-view"); });
-bindClick("refresh-restaurants", loadRestaurants);
-bindClick("back-to-restaurants", browseRestaurants);
-bindClick("new-restaurant", newRestaurant);
-bindClick("delete-restaurant", deleteRestaurant);
-bindClick("back-to-management", showManagement);
-bindClick("back-from-management", function () {
-    if (account) return browseRestaurants();
-    openLogin();
-});
-bindClick("refresh-manager", browseManagement);
-bindClick("new-menu-item", function () { resetMenuForm(); element("menu-form").scrollIntoView({ behavior: "smooth" }); });
-bindClick("cancel-menu-edit", resetMenuForm);
-bindClick("open-cart", async function () { await loadCart(); showView("cart-view"); });
-bindClick("refresh-cart", loadCart);
-bindClick("back-from-cart", browseRestaurants);
-bindClick("clear-cart", clearCart);
-bindClick("checkout", checkout);
-element("search").addEventListener("input", renderRestaurants);
-element("cuisine").addEventListener("change", renderRestaurants);
-element("availability").addEventListener("change", renderRestaurants);
-element("restaurant-form").addEventListener("submit", function (event) { event.preventDefault(); run(saveRestaurant); });
-element("menu-form").addEventListener("submit", function (event) { event.preventDefault(); run(saveMenuItem); });
 
 function displayAccount(value) {
     if (account?.id !== value?.id) element("order-history-list").replaceChildren();
@@ -461,9 +461,6 @@ function registerSelectedAccount(event) {
     });
 }
 
-registrationForm.elements.role.addEventListener("change", updateRegistrationRestaurantField);
-registrationForm.addEventListener("submit", registerSelectedAccount);
-
 async function signIn(credentials) {
     await showSignedInAccount(await api("/auth/login", "POST", credentials));
 }
@@ -484,12 +481,6 @@ async function showSignedInAccount(result) {
         await loadRestaurants();
     }
 }
-
-element("account-login").addEventListener("submit", function (event) {
-    event.preventDefault();
-    const credentials = Object.fromEntries(new FormData(event.target));
-    run(function () { return signIn(credentials); });
-});
 
 async function signInDemoAccount(role) {
     const accounts = await api("./demo-accounts.json");
@@ -524,25 +515,6 @@ async function signInDemoAccount(role) {
     await showSignedInAccount(result);
 }
 
-bindClick("demo-sign-in", function () { return signInDemoAccount("customer"); });
-bindClick("demo-restaurant-sign-in", function () { return signInDemoAccount("restaurant"); });
-bindClick("demo-admin-sign-in", function () { return signInDemoAccount("admin"); });
-
-element("profile-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    run(async function () {
-        displayAccount(await api("/customers/me", "PATCH", Object.fromEntries(new FormData(event.target))));
-        showNotice("Name saved.");
-    });
-});
-element("address-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    run(async function () {
-        displayAccount(await api("/customers/me/address", "PUT", Object.fromEntries(new FormData(event.target))));
-        showNotice("Delivery address saved.");
-    });
-});
-
 function clearAccount() {
     displayAccount(null);
     sessionToken = "";
@@ -556,19 +528,50 @@ function clearAccount() {
     showView("login-view");
     element("open-reports").hidden = true;
 }
-bindClick("sign-out", async function () {
-    await api("/auth/logout", "POST");
-    clearAccount();
-});
-bindClick("deactivate-account", async function () {
-    if (!window.confirm("Deactivate your account? You will no longer be able to sign in.")) return;
-    await api("/customers/me", "DELETE");
-    clearAccount();
-    showNotice("Account deactivated.");
-});
-// Keep the token in memory: reloading the page requires signing in again.
-showView("login-view");
 
+function bindAccountHandlers() {
+    bindClick("guest-sign-in", function () {
+        selectedRestaurant = null;
+        openLogin();
+    });
+    bindClick("sign-in-to-edit", openLogin);
+    bindClick("open-account", function () { showView("account-view"); });
+    bindClick("back-from-account", browseRestaurants);
+    bindClick("demo-sign-in", function () { return signInDemoAccount("customer"); });
+    bindClick("demo-restaurant-sign-in", function () { return signInDemoAccount("restaurant"); });
+    bindClick("demo-admin-sign-in", function () { return signInDemoAccount("admin"); });
+    registrationForm.elements.role.addEventListener("change", updateRegistrationRestaurantField);
+    registrationForm.addEventListener("submit", registerSelectedAccount);
+    element("account-login").addEventListener("submit", function (event) {
+        event.preventDefault();
+        const credentials = Object.fromEntries(new FormData(event.target));
+        run(function () { return signIn(credentials); });
+    });
+    element("profile-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        run(async function () {
+            displayAccount(await api("/customers/me", "PATCH", Object.fromEntries(new FormData(event.target))));
+            showNotice("Name saved.");
+        });
+    });
+    element("address-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        run(async function () {
+            displayAccount(await api("/customers/me/address", "PUT", Object.fromEntries(new FormData(event.target))));
+            showNotice("Delivery address saved.");
+        });
+    });
+    bindClick("sign-out", async function () {
+        await api("/auth/logout", "POST");
+        clearAccount();
+    });
+    bindClick("deactivate-account", async function () {
+        if (!window.confirm("Deactivate your account? You will no longer be able to sign in.")) return;
+        await api("/customers/me", "DELETE");
+        clearAccount();
+        showNotice("Account deactivated.");
+    });
+}
 
 async function loadCart() {
     try {
@@ -703,6 +706,18 @@ async function checkout() {
     await loadCart();
 }
 
+function bindCartAndOrderHandlers() {
+    bindClick("open-cart", async function () {
+        await loadCart();
+        showView("cart-view");
+    });
+    bindClick("refresh-cart", loadCart);
+    bindClick("back-from-cart", browseRestaurants);
+    bindClick("clear-cart", clearCart);
+    bindClick("checkout", checkout);
+    bindClick("open-order-history", showOrderHistory);
+    bindClick("back-from-order-history", function () { showView("account-view"); });
+}
 
 function canViewReports() {
     return account?.role === "restaurant" || account?.role === "admin" || account?.role === "delivery";
@@ -762,7 +777,17 @@ async function showReports() {
     showView("reports-view");
 }
 
-bindClick("open-reports", showReports);
-bindClick("back-from-reports", function () {
-    return canManageRestaurants() ? browseManagement() : browseRestaurants();
-});
+function bindReportHandlers() {
+    bindClick("open-reports", showReports);
+    bindClick("back-from-reports", function () {
+        return canManageRestaurants() ? browseManagement() : browseRestaurants();
+    });
+}
+
+bindBrowseHandlers();
+bindManagementHandlers();
+bindAccountHandlers();
+bindCartAndOrderHandlers();
+bindReportHandlers();
+// Keep the token in memory: reloading the page requires signing in again.
+showView("login-view");

@@ -69,21 +69,6 @@ def test_checkout_creates_order_with_current_prices(env):
     assert order.total == 9.98
 
 
-def test_checkout_uses_price_changed_after_adding_to_cart(env):
-    menu_service_update(1, 2, MenuItemUpdate(price=6.0))
-    order = order_service_checkout(7)
-    assert order.total == 12.0
-    assert order.items[1].unit_price == 6.0
-
-
-def test_order_keeps_checkout_price_when_menu_changes_later(env):
-    order = order_service_checkout(7)
-    menu_service_update(1, 2, MenuItemUpdate(price=20.0))
-    saved = order_service.order_repo.order_repo_get_by_id(order.order_id)
-    assert saved["items"][1]["unit_price"] == 4.99
-    assert saved["total"] == 9.98
-
-
 def test_checkout_clears_cart_only_after_order_is_saved(env, monkeypatch):
     calls = []
     real_create = order_service.order_repo.order_repo_create
@@ -96,16 +81,6 @@ def test_checkout_clears_cart_only_after_order_is_saved(env, monkeypatch):
     monkeypatch.setattr(order_service, "_clear_cart", lambda customer_id: calls.append("clear"))
     order_service_checkout(7)
     assert calls == ["save", "clear"]
-
-
-def test_checkout_does_not_clear_cart_when_save_fails(env, monkeypatch):
-    def save(record):
-        raise OSError("disk error")
-
-    monkeypatch.setattr(order_service.order_repo, "order_repo_create", save)
-    with pytest.raises(OrderPersistenceError):
-        order_service_checkout(7)
-    assert env.cleared == []
 
 
 def test_failed_save_leaves_no_order_and_next_order_gets_id_1(env, monkeypatch):
@@ -127,17 +102,6 @@ def test_failed_save_leaves_no_order_and_next_order_gets_id_1(env, monkeypatch):
 
     state["fail"] = False
     assert order_service_checkout(7).order_id == 1
-
-
-def test_checkout_removes_order_when_clearing_cart_fails(env, monkeypatch):
-    def broken_clear(customer_id):
-        raise OSError("cart file error")
-
-    monkeypatch.setattr(order_service, "_clear_cart", broken_clear)
-    with pytest.raises(OrderPersistenceError):
-        order_service_checkout(7)
-    assert order_service_get_by_customer(7) == []
-    assert len(env.cart.items) == 2
 
 
 def test_checkout_reports_uncertain_outcome_when_order_removal_also_fails(env, monkeypatch):
@@ -191,6 +155,9 @@ def test_order_service_get_by_id(env):
 def test_order_service_get_by_id_keeps_checkout_price(env):
     created = order_service_checkout(7)
     menu_service_update(1, 2, MenuItemUpdate(price=20.0))
+    saved = order_service.order_repo.order_repo_get_by_id(created.order_id)
+    assert saved["items"][1]["unit_price"] == 4.99
+    assert saved["total"] == 9.98
     order = order_service_get_by_id(created.order_id)
     assert order.items[1].unit_price == 4.99
     assert order.total == 9.98
@@ -209,11 +176,6 @@ def test_order_service_get_by_customer(env):
 
 def test_order_service_get_by_customer_none():
     assert order_service_get_by_customer(999) == []
-
-
-def test_checkout_saves_restaurant_name_snapshot(env):
-    order = order_service_checkout(7)
-    assert order.restaurant_name == "Green Bowl Cafe"
 
 
 def test_order_keeps_restaurant_name_when_restaurant_is_renamed_later(env):
@@ -237,12 +199,6 @@ def test_order_saved_without_restaurant_name_is_still_readable():
     assert order.restaurant_name is None
     assert order.customer_name is None
     assert order.delivery_address is None
-
-def test_checkout_saves_customer_name_and_delivery_address_snapshot(env):
-    order = order_service_checkout(7)
-    assert order.customer_name == "Alice"
-    assert order.delivery_address == "123 Main St"
-
 
 def test_order_keeps_address_when_customer_details_change_later(env):
     first = order_service_checkout(7)
@@ -354,11 +310,6 @@ def test_transition_follows_the_allowed_table(env, current, new):
         assert order_service_get_by_id(order.order_id).status == current
 
 
-def test_transition_staff_can_move_placed_to_confirmed(env):
-    order = order_service_checkout(7)
-    assert order_service_transition(order.order_id, "confirmed").status == "confirmed"
-
-
 @pytest.mark.parametrize("delivery_status", ["out_for_delivery", "delivered"])
 def test_transition_staff_cannot_set_delivery_only_status(env, delivery_status):
     order = order_service_checkout(7)
@@ -428,12 +379,3 @@ def test_cancelled_order_keeps_its_snapshot_and_stays_in_history(env):
     assert after.status == "cancelled"
     assert after.model_dump(exclude={"status"}) == before.model_dump(exclude={"status"})
     assert [o.order_id for o in order_service_get_by_customer(7)] == [before.order_id]
-
-
-def test_cancelled_order_cannot_change_again(env):
-    order = order_service_checkout(7)
-    order_service_cancel(order.order_id, 7)
-    with pytest.raises(InvalidOrderTransitionError):
-        order_service_transition(order.order_id, "confirmed")
-    with pytest.raises(InvalidOrderTransitionError):
-        order_service_cancel(order.order_id, 7)

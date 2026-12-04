@@ -20,6 +20,17 @@ class MenuItemRepository:
                 return item
         return None
 
+    def menu_repo_get_by_keys(self, keys: set[tuple[int, int]]) -> dict[tuple[int, int], dict]:
+        if not keys:
+            return {}
+
+        matches = {}
+        for item in self._load():
+            key = (item["restaurant_id"], item["item_id"])
+            if key in keys:
+                matches.setdefault(key, item)
+        return matches
+
     def menu_repo_create(self, record: dict, restaurant_id: int) -> dict:
         menu_items = self._load()
         next_id = max((i["item_id"] for i in menu_items), default=0) + 1

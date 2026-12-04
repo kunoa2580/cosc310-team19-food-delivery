@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import auth
 from app.services.order_service import (
@@ -211,6 +214,18 @@ def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.custom
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(error)) from error
 
 
+@contextmanager
+def _delivery_errors(*conflict_errors: type[Exception]) -> Iterator[None]:
+    try:
+        yield
+    except OrderNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    except conflict_errors as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except OrderPersistenceError as error:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(error)) from error
+
+
 @router.post(
     "/orders/{order_id}/delivery",
     status_code=status.HTTP_201_CREATED,
@@ -226,17 +241,11 @@ def order_route_cancel(order_id: int, account: AccountRead = Depends(auth.custom
 def order_route_create_delivery(
     order_id: int, account: AccountRead = Depends(auth.restaurant_or_admin)
 ) -> DeliveryRead:
-    try:
+    with _delivery_errors(DeliveryConflictError):
         order = order_service_get_by_id(order_id)
         # A manager may create deliveries only for orders from their own restaurants.
         _require_restaurant_access(account, order)
         return delivery_service_create(order_id)
-    except OrderNotFoundError as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except DeliveryConflictError as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except OrderPersistenceError as error:
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(error)) from error
 
 
 @router.get(
@@ -280,13 +289,7 @@ def order_route_update_delivery(
     payload: DeliveryDriverAssignment | DeliveryStatusUpdate,
     order: OrderRead = Depends(order_route_get_by_id),
 ) -> DeliveryRead:
-    try:
+    with _delivery_errors(DeliveryConflictError, InvalidOrderTransitionError):
         if isinstance(payload, DeliveryDriverAssignment):
             return delivery_service_assign_driver(order.order_id, payload.driver_name)
         return delivery_service_update_status(order.order_id, payload.status)
-    except OrderNotFoundError as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except (DeliveryConflictError, InvalidOrderTransitionError) as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except OrderPersistenceError as error:
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(error)) from error

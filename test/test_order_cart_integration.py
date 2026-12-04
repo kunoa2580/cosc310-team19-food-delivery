@@ -46,8 +46,10 @@ def test_checkout_with_real_cart_creates_order_and_clears_cart(client):
     response = client.post(f"/customers/{customer_id}/checkout")
     assert response.status_code == 201
     order = response.json()
+    assert order["order_id"] == 1
     assert order["customer_id"] == customer_id
     assert order["restaurant_id"] == 1
+    assert order["status"] == "placed"
     assert order["total"] == 9.98
     assert order["items"] == [
         {"item_id": 2, "name": "Iced Peach Black Tea Lemonade", "unit_price": 4.99, "quantity": 2}
@@ -56,7 +58,9 @@ def test_checkout_with_real_cart_creates_order_and_clears_cart(client):
     cleared_cart = client.get("/cart/view/").json()
     assert cleared_cart["cart_id"] == cart.json()["cart_id"]
     assert cleared_cart["items"] == []
-    assert client.get(f"/orders/{order['order_id']}").json() == order
+    saved = client.get(f"/orders/{order['order_id']}")
+    assert saved.status_code == 200
+    assert saved.json() == order
 
 
 def test_overlapping_checkouts_place_only_one_order(client, monkeypatch):
@@ -117,7 +121,12 @@ def test_checkout_keeps_cart_and_allows_retry_after_partial_cart_write(client, t
         failed = client.post(checkout_path)
 
     assert failed.status_code == 500
-    assert client.get(history_path).json() == []
+    assert failed.json()["detail"] == (
+        "Could not clear the cart, so the order was not placed. Your cart was not changed, please try again."
+    )
+    history = client.get(history_path)
+    assert history.status_code == 200
+    assert history.json() == []
     assert cart_path.read_bytes() == before
     assert client.get("/cart/view/").json() == cart
 
@@ -336,6 +345,36 @@ def restaurant_headers(client, restaurant_ids=(1,), email="shop@example.com"):
         "/auth/login", json={"email": email, "password": "correct-password"}
     ).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+def test_reports_show_only_owned_restaurants_to_a_manager(client):
+    orders = OrderRepository()
+    for restaurant_id in (1, 2):
+        orders.order_repo_create({
+            "customer_id": 1,
+            "restaurant_id": restaurant_id,
+            "status": "delivered",
+            "items": [{"item_id": 1, "name": "Tea", "unit_price": 4.50, "quantity": 1}],
+            "total": 4.50,
+        })
+
+    manager = restaurant_headers(client, restaurant_ids=(2,))
+    create_account(
+        Registration(name="Admin", email="admin@example.com", password="correct-password"),
+        role="admin",
+    )
+    login = client.post("/auth/login", json={"email": "admin@example.com", "password": "correct-password"})
+    assert login.status_code == 200
+    admin = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    for path in ("/reports/revenue", "/reports/popular-items"):
+        response = client.get(path, headers=admin)
+        assert response.status_code == 200
+        assert [row["restaurant_id"] for row in response.json()] == [1, 2]
+
+        response = client.get(path, headers=manager)
+        assert response.status_code == 200
+        assert [row["restaurant_id"] for row in response.json()] == [2]
 
 
 # Checkout with the real cart -> cancel while still placed -> the order stays readable with its snapshot,

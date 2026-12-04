@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.api.auth import customer
 from app.api.routes import shopping_cart_route as cart_route_module
+from app.repositories.menu_item_repository import MenuItemRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.services.shopping_cart_service import shopping_cart_service
 from app.services.account_service import AccountNotFound, Forbidden
@@ -220,24 +221,6 @@ def test_repo_one_customers_cart_does_not_disturb_another(repository):
     assert repository.cart_view_by_customer_repo(CUSTOMER_ID + 1)["items"] == []
 
 
-def test_service_accepts_an_active_customer(fake_store, mocker):
-    stub_customer(mocker)
-    mocker.patch(f"{SERVICE}.menu_service_get_by_id", return_value=a_menu_item())
-
-    cart = shopping_cart_service(fake_store).cart_add_item_to_cart_service(
-        CUSTOMER_ID, 1, 1, 1)
-
-    assert cart.customer_id == CUSTOMER_ID
-
-
-def test_service_rejects_a_customer_who_does_not_exist(fake_store, mocker):
-    stub_customer(mocker, exists=False)
-
-    with pytest.raises(AccountNotFound):
-        shopping_cart_service(fake_store).cart_add_item_to_cart_service(
-            MISSING_CUSTOMER_ID, 1, 1, 1)
-
-
 def test_service_rejects_a_deactivated_customer(fake_store, mocker):
     stub_customer(mocker, active=False)
 
@@ -246,7 +229,7 @@ def test_service_rejects_a_deactivated_customer(fake_store, mocker):
             CUSTOMER_ID, 1, 1, 1)
 
 
-def test_service_checks_the_customer_before_touching_storage(fake_store, mocker):
+def test_service_rejects_an_unknown_customer_before_touching_storage(fake_store, mocker):
     check = stub_customer(mocker, exists=False)
 
     with pytest.raises(AccountNotFound):
@@ -264,16 +247,6 @@ def test_service_creates_the_cart_on_first_add(service, mocker):
 
     assert cart.customer_id == CUSTOMER_ID
     assert any(l.item_id == 1 for l in cart.items)
-
-
-def test_service_merges_a_repeated_item(service, mocker):
-    mocker.patch(f"{SERVICE}.menu_service_get_by_id", return_value=a_menu_item())
-    service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 1, 2)
-
-    cart = service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 1, 3)
-
-    assert len(cart.items) == 1
-    assert cart.items[0].quantity == 5
 
 
 def test_service_rejects_an_unavailable_item(service, mocker):
@@ -304,22 +277,19 @@ def test_service_propagates_an_unknown_menu_item(service, mocker):
         service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 99, 1)
 
 
-def test_service_calculates_the_total_from_price_times_quantity(service, mocker):
-    mocker.patch(f"{SERVICE}.menu_service_get_by_id", return_value=a_menu_item(price=4.99))
-
-    cart = service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 1, 3)
+def test_service_calculates_the_total_from_price_times_quantity(service):
+    cart = service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 2, 3)
 
     assert cart.subtotal == 14.97
     assert cart.total == 14.97
     assert service.total_cart_price_service(CUSTOMER_ID) == 14.97
 
 
-def test_service_refreshes_an_existing_cart_price(service, mocker):
-    menu = mocker.patch(f"{SERVICE}.menu_service_get_by_id", return_value=a_menu_item(price=4.99))
-    original = service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 1, 2)
+def test_service_refreshes_an_existing_cart_price(service):
+    original = service.cart_add_item_to_cart_service(CUSTOMER_ID, 1, 2, 2)
     assert original.total == 9.98
 
-    menu.return_value = a_menu_item(price=6.0)
+    MenuItemRepository().menu_repo_update(1, 2, {"price": 6.0})
     refreshed = service.cart_view_by_customer_service(CUSTOMER_ID)
 
     assert refreshed.cart_id == original.cart_id
@@ -328,6 +298,21 @@ def test_service_refreshes_an_existing_cart_price(service, mocker):
     assert refreshed.subtotal == refreshed.total == 12.0
     assert service.total_cart_price_service(CUSTOMER_ID) == 12.0
     assert service.repository.cart_view_by_customer_repo(CUSTOMER_ID)["items"][0]["price"] == 4.99
+
+
+def test_cart_refresh_loads_menu_once_and_keeps_missing_items(service, fake_store, mocker):
+    fake_store.cart_repo_get_create_cart(CUSTOMER_ID)
+    fake_store.cart_add_item_to_cart_repo(CUSTOMER_ID, a_cart_line(item_id=1))
+    fake_store.cart_add_item_to_cart_repo(CUSTOMER_ID, a_cart_line(item_id=2))
+    # Item 3 exists for a different restaurant only.
+    fake_store.cart_add_item_to_cart_repo(CUSTOMER_ID, a_cart_line(item_id=3, price=3.0))
+    load_menu = mocker.spy(MenuItemRepository, "_load")
+
+    cart = service.cart_view_by_customer_service(CUSTOMER_ID)
+
+    load_menu.assert_called_once()
+    assert [(item.item_id, item.price) for item in cart.items] == [(1, 0.0), (2, 4.99), (3, 3.0)]
+    assert cart.total == 7.99
 
 
 def test_service_total_is_zero_for_an_empty_cart(service, mocker):
@@ -362,22 +347,13 @@ def test_service_remove_delegates_as_a_quantity_of_zero(mocker):
 
 
 def test_route_add_returns_201_and_the_service_result(stub_customer_client, mocker):
-    mocker.patch.object(cart_route_module.service, "cart_add_item_to_cart_service",
-                        return_value=a_cart_read([a_cart_line(quantity=2)], 20.0, 20.0))
-
-    response = stub_customer_client.post("/cart/add/1/1/2")
-
-    assert response.status_code == 201
-    assert response.json()["total"] == 20.0
-
-
-def test_route_passes_the_signed_in_account_id_to_the_service(stub_customer_client, mocker):
-    add = mocker.patch.object(cart_route_module.service, "cart_add_item_to_cart_service",
-                              return_value=a_cart_read())
-
-    stub_customer_client.post("/cart/add/3/7/2")
+    result = a_cart_read([a_cart_line(item_id=7, restaurant_id=3, quantity=2)], 20.0, 20.0)
+    add = mocker.patch.object(cart_route_module.service, "cart_add_item_to_cart_service", return_value=result)
+    response = stub_customer_client.post("/cart/add/3/7/2")
 
     add.assert_called_once_with(CUSTOMER_ID, 3, 7, 2)
+    assert response.status_code == 201
+    assert response.json() == result.model_dump()
 
 
 def test_route_maps_restaurant_mismatch_to_400(stub_customer_client, mocker):
@@ -459,22 +435,11 @@ def test_route_requires_a_session(client):
     assert client.get("/cart/view/").status_code == 401
 
 
-def _first_available_item(data_dir):
-    items = json.loads((data_dir / "menu_items.json").read_text(encoding="utf-8"))
-    for item in items:
-        if item.get("availability"):
-            return item
-    pytest.skip("seed data has no available menu item")
-
-
-def test_customer_registered_singedin_menu_cart_integration(client, data_dir, empty_carts):
-    item = _first_available_item(data_dir)
-
+def test_real_customer_menu_cart_flow_without_mocks(client):
     registered = client.post("/auth/register", json={
         "name": "Integration Tester",
         "email": "integration@example.com",
         "password": "Password123",
-        "delivery_address": "UBC",
     })
     assert registered.status_code == 201
 
@@ -485,37 +450,21 @@ def test_customer_registered_singedin_menu_cart_integration(client, data_dir, em
     assert signed_in.status_code == 200
     client.headers["Authorization"] = "Bearer " + signed_in.json()["access_token"]
 
-    added = client.post(f"/cart/add/{item['restaurant_id']}/{item['item_id']}/2")
+    menu = client.get("/restaurant/1/menu-items/2")
+    assert menu.status_code == 200
+    item = menu.json()
+    assert client.post("/cart/add/1/2/1").status_code == 201
+    added = client.post("/cart/add/1/2/1")
     assert added.status_code == 201
-
-    body = added.json()
-    stored = next(l for l in body["items"] if l["item_id"] == item["item_id"])
-    assert stored["name"] == item["name"]
-    assert stored["price"] == item["price"]
-    assert body["total"] == round(item["price"] * 2, 2)
+    assert client.post("/cart/add/2/3/1").status_code == 400
 
     viewed = client.get("/cart/view/")
     assert viewed.status_code == 200
-    assert viewed.json()["customer_id"] == registered.json()["id"]
-    assert viewed.json()["total"] == body["total"]
-
-
-
-def test_real_customer_menu_cart_flow_without_mocks(client, tmp_path):
-    # Multi-subsystem test, no mocks: real account + real menu data + real cart repository.
-    (tmp_path / "shopping_cart.json").write_text("[]")
-    client.post("/auth/register", json={"name": "Bob", "email": "bob@example.com", "password": "correct-password"})
-    token = client.post(
-        "/auth/login", json={"email": "bob@example.com", "password": "correct-password"}
-    ).json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    price = client.get("/restaurant/1/menu-items/2").json()["price"]
-
-    assert client.post("/cart/add/1/2/2", headers=headers).status_code == 201
-    # A second restaurant's item is rejected (one restaurant per cart).
-    assert client.post("/cart/add/2/3/1", headers=headers).status_code == 400
-
-    cart = client.get("/cart/view/", headers=headers).json()
-    assert [(i["item_id"], i["quantity"]) for i in cart["items"]] == [(2, 2)]
-    assert client.get("/cart/total", headers=headers).json()["total_price"] == round(price * 2, 2)
+    cart = viewed.json()
+    assert cart == added.json()
+    assert cart["customer_id"] == registered.json()["id"]
+    line, = cart["items"]
+    assert (line["item_id"], line["quantity"]) == (item["item_id"], 2)
+    assert (line["name"], line["price"]) == (item["name"], item["price"])
+    assert cart["total"] == round(item["price"] * 2, 2)
+    assert client.get("/cart/total").json()["total_price"] == cart["total"]

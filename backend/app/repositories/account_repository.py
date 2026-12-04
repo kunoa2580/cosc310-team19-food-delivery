@@ -7,9 +7,6 @@ class AccountRepository:
     def __init__(self, path: Path | None = None) -> None:
         self._store = JsonStore("accounts.json", path)
 
-    def data_path(self) -> Path:
-        return self._store.path()
-
     def list_accounts(self) -> list[dict]:
         return self._store.load()
 
