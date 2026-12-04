@@ -1,5 +1,10 @@
 # Provenance
 
+## M3 report tests
+
+ChatGPT/Codex helped add two pytest cases covering report calculations from
+saved orders and the results for an empty dataset.
+
 ## M3 delivery management (#111–#115)
 
 ChatGPT/Codex helped implement delivery creation, driver assignment, tracking,
