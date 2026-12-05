@@ -3,8 +3,8 @@
 ## Sprint Information
 
 - **Sprint / Milestone:** Milestone 3 (M3) — System Completion, Reliability & Release
-- **Planning meeting date:** Monday, November 30, 2026 (reference date for this simulated planning draft).
-- **Facilitator:** Allan Zhang.
+- **Planning reference date:** Monday, November 30, 2026
+- **Planned facilitator:** Allan Zhang
 
 ### Team Members
 
