@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.delivery import DeliveryProgress
+
 class OrderItemRead(BaseModel):
     item_id: int
     name: str
@@ -35,6 +37,13 @@ class CheckoutCart(BaseModel):
 OrderStatus = Literal[
     "placed", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"
 ]
+
+
+class RestaurantOrderRead(BaseModel):
+    order_id: int
+    status: OrderStatus
+    delivery_status: Literal["pending"] | DeliveryProgress | None = None
+    driver_name: str | None = None
 
 
 class OrderStatusUpdate(BaseModel):

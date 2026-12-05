@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Food Delivery · Team 19</title>
   <link rel="stylesheet" href="./styles.css?v=m2-manage-sign-in">
-  <script src="./app.js?v=m3-docker-layout" defer></script>
-  <script src="./delivery.js?v=m3-order-reliability" defer></script>
+  <script src="./app.js?v=m3-restaurant-orders" defer></script>
+  <script src="./delivery.js?v=m3-restaurant-orders" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -141,12 +141,24 @@
         <button id="new-restaurant" hidden>+ New restaurant</button>
       </div>
       <section id="delivery-management" class="panel" aria-labelledby="delivery-management-title" hidden>
-        <h2 id="delivery-management-title">Manage deliveries</h2>
-        <form id="delivery-management-form" class="toolbar">
-          <label>Order number<input name="order_id" type="number" min="1" required></label>
-          <button type="submit">Find order</button>
-        </form>
-        <div id="delivery-management-result" aria-live="polite"></div>
+        <h2 id="delivery-management-title">Manage orders and deliveries</h2>
+        <div class="toolbar" id="managed-order-controls">
+          <label>Restaurant<select id="managed-order-restaurant"></select></label>
+        </div>
+        <p id="managed-orders-message" class="muted" role="status" hidden></p>
+        <div id="managed-orders-table" class="orders-table" hidden>
+          <table aria-labelledby="delivery-management-title">
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Order status</th>
+                <th scope="col">Delivery status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="managed-order-rows"></tbody>
+          </table>
+        </div>
       </section>
       <div id="managed-restaurants" class="cards"></div>
     </section>

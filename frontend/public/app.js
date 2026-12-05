@@ -51,7 +51,7 @@ function showView(id) {
     const canEditSelectedMenu = canEditRestaurant(selectedRestaurant?.id);
     element("new-menu-item").hidden = !canEditSelectedMenu;
     element("menu-editor").hidden = !canEditSelectedMenu;
-    element("open-reports").hidden = !canViewReports() || id === "reports-view";
+    element("open-reports").hidden = !canManageRestaurants() || id === "reports-view";
 }
 
 // Handles FastAPI string errors, Pydantic's error list, and empty DELETE responses.
@@ -257,7 +257,7 @@ function changedFields(values, original) {
     return changes;
 }
 
-function showManagement() {
+async function showManagement() {
     selectedRestaurant = null;
     const container = element("managed-restaurants");
     container.replaceChildren();
@@ -273,11 +273,12 @@ function showManagement() {
         container.appendChild(card);
     });
     showView("manage-view");
+    await showManagedOrders();
 }
 
 async function browseManagement() {
     await loadRestaurants();
-    showManagement();
+    await showManagement();
 }
 
 function newRestaurant() {
@@ -338,7 +339,7 @@ async function deleteRestaurant() {
 
     await api("/restaurants/" + restaurant.id, "DELETE");
     await loadRestaurants();
-    showManagement();
+    await showManagement();
     showNotice("Restaurant deleted.");
 }
 
@@ -523,6 +524,9 @@ function clearAccount() {
     editingMenuItem = null;
     viewedRestaurantId = null;
     cart = null;
+    element("managed-order-restaurant").replaceChildren();
+    element("managed-order-rows").replaceChildren();
+    element("delivery-management").hidden = true;
     renderCart();
     renderOrder(null);
     showView("login-view");
@@ -719,10 +723,6 @@ function bindCartAndOrderHandlers() {
     bindClick("back-from-order-history", function () { showView("account-view"); });
 }
 
-function canViewReports() {
-    return account?.role === "restaurant" || account?.role === "admin" || account?.role === "delivery";
-}
-
 function reportTable(headers, rows) {
     const table = document.createElement("table");
     const head = document.createElement("tr");
@@ -764,8 +764,7 @@ async function showReports() {
         }))
     );
 
-    // /reports/order-status is delivery_or_admin, so a restaurant account would get 403
-    if (account?.role === "admin" || account?.role === "delivery") {
+    if (account?.role === "admin") {
         const statuses = await api("/reports/order-status");
         container.append(
             textNode("h2", "Orders by status"),

@@ -2,7 +2,7 @@ from typing import TypeVar
 
 from fastapi import APIRouter, Depends
 
-from app.api.auth import restaurant_or_admin, delivery_or_admin
+from app.api.auth import administrator, restaurant_or_admin
 from app.repositories.order_repository import OrderRepository
 from app.schemas.account import AccountRead
 from app.schemas.report import RestaurantRevenue, ItemPopularity, StatusCount
@@ -60,7 +60,7 @@ def report_popular_items(
     response_model=list[StatusCount],
     responses=RESPONSES,
     summary="Retrieve order counts grouped by status",
-    description="Returns every status, including the ones with no orders.",
+    description="Administrators can see every order status, including statuses with no orders.",
 )
-def report_order_status(account: AccountRead = Depends(delivery_or_admin)) -> list[StatusCount]:
+def report_order_status(account: AccountRead = Depends(administrator)) -> list[StatusCount]:
     return service.order_status_counts()

@@ -57,9 +57,3 @@ def require_restaurant_editor(
 ) -> AccountRead:
     require_restaurant_access(account, restaurant_id)
     return account
-
-
-def delivery_or_admin(account: AccountRead = Depends(current_account)) -> AccountRead:
-    if account.role not in ("delivery", "admin"):
-        raise Forbidden("Account does not have the required role")
-    return account

@@ -40,7 +40,6 @@ Select the user stories that the team commits to working on during this sprint.
 | #82–#87 | Checkout: validate customer, cart and menu, recalculate prices, create and save the order, then clear the cart. | High | Xingyu Tang | #66–#74, #75–#81 |
 | #88–#90 | Orders: view one order, view order history, keep price snapshots for historical integrity. | High | Xingyu Tang | #82–#87 |
 
-> **Important:** Primary ownership means that the student is responsible for coordinating the work. It does not mean that the student works alone or that other team members cannot contribute.
 
 ---
 

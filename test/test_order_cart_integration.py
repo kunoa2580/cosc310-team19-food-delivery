@@ -376,6 +376,12 @@ def test_reports_show_only_owned_restaurants_to_a_manager(client):
         assert response.status_code == 200
         assert [row["restaurant_id"] for row in response.json()] == [2]
 
+    status_path = "/reports/order-status"
+    counts = client.get(status_path, headers=admin)
+    assert counts.status_code == 200
+    assert {row["status"]: row["count"] for row in counts.json()}["delivered"] == 2
+    assert client.get(status_path, headers=manager).status_code == 403
+
 
 # Checkout with the real cart -> cancel while still placed -> the order stays readable with its snapshot,
 # stays in the history, and cannot be changed any more.

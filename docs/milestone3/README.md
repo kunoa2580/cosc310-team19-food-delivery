@@ -36,11 +36,13 @@ The demo customer has a sample delivery address. Orders and the cart start empty
 ## Demo scenarios
 
 1. **Fulfillment and reporting.** Sign in as the customer, add an available item
-   from Green Bowl, and check out. Note the order number. Sign in as the owner,
-   find the order under **Manage deliveries**, and advance it to ready. Create
-   the delivery, assign a driver, dispatch it, and complete it. Sign in as the
-   customer to track it, then as the admin to see the delivered order in
-   **Reports**.
+   from Green Bowl, and check out. Note the order number. Sign in as the owner
+   and use the order row under **Manage orders and deliveries**. Confirm it,
+   start preparing it, and mark it ready. Create the delivery, save a driver
+   name, dispatch it, and complete it. As the customer, enter the order number under
+   **Account → Order history → Track a delivery** and confirm that it shows
+   **Delivered**. As the administrator, open **Reports** and verify that the
+   completed order is reflected in revenue, item quantities, and status counts.
 2. **Unavailable item.** Add an item to the cart. As the owner, open its menu and
    mark the item unavailable. As the customer, attempt checkout. Checkout should
    reject the cart and preserve its items. Restore availability before continuing.
@@ -53,17 +55,3 @@ The demo customer has a sample delivery address. Orders and the cart start empty
 5. **Cancellation.** Place an order and cancel it from **Order history** before
    preparation. Its history and delivery lookup should show **Cancelled**.
    Trying to progress a cancelled order through the API should return HTTP 409.
-
-## Build from the repository
-
-From the repository root, run these commands to check Docker and build both
-images.
-
-```sh
-docker --version
-docker compose version
-docker run --rm hello-world
-docker build -t cosc310-team19-backend:m3 ./backend
-docker build -t cosc310-team19-frontend:m3 ./frontend
-docker compose up --build
-```

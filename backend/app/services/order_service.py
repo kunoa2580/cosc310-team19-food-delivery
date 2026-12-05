@@ -5,7 +5,7 @@ from app.repositories.json_store import data_lock
 from app.repositories.order_repository import OrderRepository
 from app.repositories.shopping_cart_repository import ShoppingCartRepository
 from app.schemas.delivery import DeliveryProgress, DeliveryRead
-from app.schemas.order import CheckoutCart, CheckoutCartItem, OrderItemRead, OrderRead, OrderStatus
+from app.schemas.order import CheckoutCart, CheckoutCartItem, OrderItemRead, OrderRead, OrderStatus, RestaurantOrderRead
 from app.services.menu_item_service import menu_service_list
 from app.services.restaurant_service import restaurant_service_get_by_id
 from app.services.account_service import AccountNotFound, Forbidden, require_active_customer
@@ -168,6 +168,19 @@ def order_service_get_by_id(order_id: int) -> OrderRead:
 def order_service_get_by_customer(customer_id: int) -> list[OrderRead]:
     records = order_repo.order_repo_list_by_customer(customer_id)
     return [OrderRead(**record) for record in records]
+
+
+def order_service_get_by_restaurant(restaurant_id: int) -> list[RestaurantOrderRead]:
+    orders = []
+    for record in reversed(order_repo.order_repo_list_by_restaurant(restaurant_id)):
+        delivery = record.get("delivery") or {}
+        orders.append(RestaurantOrderRead(
+            order_id=record["order_id"],
+            status=record["status"],
+            delivery_status=delivery.get("status"),
+            driver_name=delivery.get("driver_name"),
+        ))
+    return orders
 
 
 def order_service_transition(order_id: int, new_status: str) -> OrderRead:

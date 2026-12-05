@@ -49,6 +49,9 @@ class OrderRepository:
     def order_repo_list_by_customer(self, customer_id: int) -> list[dict]:
         return [o for o in self._store.load() if o["customer_id"] == customer_id]
 
+    def order_repo_list_by_restaurant(self, restaurant_id: int) -> list[dict]:
+        return [order for order in self._store.load() if order["restaurant_id"] == restaurant_id]
+
     def order_repo_has_reference(
         self, restaurant_id: int, item_id: int | None = None
     ) -> bool:

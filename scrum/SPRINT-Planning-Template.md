@@ -37,8 +37,6 @@ Select the user stories that the team commits to working on during this sprint.
 | # | | High / Medium / Low | | |
 | # | | High / Medium / Low | | |
 
-> **Important:** Primary ownership means that the student is responsible for coordinating the work. It does not mean that the student works alone or that other team members cannot contribute.
-
 ---
 
 ## 3. Task Decomposition
