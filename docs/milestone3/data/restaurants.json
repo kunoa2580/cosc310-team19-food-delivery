@@ -1,0 +1,50 @@
+[
+  {
+    "id": 1,
+    "name": "Green Bowl Cafe",
+    "address": "123 Main Street, Vancouver, BC",
+    "phone_number": "604-555-0101",
+    "email": "hello@greenbowlcafe.example",
+    "website": "https://greenbowlcafe.example",
+    "cuisine_type": "Cafe",
+    "opening_hours": "Mon–Sun: 10:00 AM – 8:00 PM",
+    "rating": 4.6,
+    "availability": true
+  },
+  {
+    "id": 2,
+    "name": "Cedar & Co.",
+    "address": "45 Oak Avenue, Burnaby, BC",
+    "phone_number": "604-555-0102",
+    "email": "hello@cedarandco.example",
+    "website": "https://cedarandco.example",
+    "cuisine_type": "Italian",
+    "opening_hours": "Tue–Sun: 11:30 AM – 10:00 PM",
+    "rating": 4.5,
+    "availability": true
+  },
+  {
+    "id": 3,
+    "name": "Saffron Street",
+    "address": "88 Market Road, Surrey, BC",
+    "phone_number": "604-555-0103",
+    "email": "hello@saffronstreet.example",
+    "website": "https://saffronstreet.example",
+    "cuisine_type": "Indian",
+    "opening_hours": "Mon–Sun: 11:30 AM – 9:30 PM",
+    "rating": 4.7,
+    "availability": true
+  },
+  {
+    "id": 4,
+    "name": "Harbour Noodle House",
+    "address": "216 Riverfront Drive, Richmond, BC",
+    "phone_number": "604-555-0104",
+    "email": "hello@harbournoodles.example",
+    "website": "https://harbournoodles.example",
+    "cuisine_type": "Japanese",
+    "opening_hours": "Wed–Mon: 11:30 AM – 9:00 PM",
+    "rating": 4.6,
+    "availability": true
+  }
+]

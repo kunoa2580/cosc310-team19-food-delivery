@@ -4,13 +4,6 @@ from app.repositories.menu_item_repository import MenuItemRepository
 menu_repo = MenuItemRepository()
 
 
-# def test_all_menu_item_repo():
-#     menu_repo.menu_repo_update()
-#     menu_repo.menu_repo_create()
-#     menu_repo.menu_repo_delete()
-#     menu_repo.menu_repo_get_by_id()
-#     menu_repo.menu_repo_list()
-
 sample = {
   
 
