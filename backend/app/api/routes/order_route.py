@@ -8,6 +8,7 @@ from app.services.order_service import (
     order_service_checkout,
     order_service_get_by_id,
     order_service_get_by_customer,
+    order_service_get_by_restaurant,
     order_service_transition,
 )
 from app.errors import (
@@ -27,7 +28,7 @@ from app.schemas.delivery import (
     DeliveryStatusRead,
     DeliveryStatusUpdate,
 )
-from app.schemas.order import OrderRead, OrderStatusUpdate
+from app.schemas.order import OrderRead, OrderStatusUpdate, RestaurantOrderRead
 from app.services.account_service import Forbidden, get_account, require_owner
 from app.services.delivery_service import (
     delivery_service_assign_driver,
@@ -133,6 +134,19 @@ def order_route_get_by_customer(customer_id: int, account: AccountRead = Depends
     require_owner(account, customer_id)
     return order_service_get_by_customer(customer_id)
 
+
+@router.get(
+    "/restaurants/{restaurant_id}/orders",
+    dependencies=[Depends(auth.require_restaurant_editor)],
+    summary="List orders for one restaurant",
+    description="Returns order and delivery statuses, newest first. Owners can access their assigned restaurants and administrators can access all restaurants.",
+    responses={
+        401: {"description": "Missing, invalid, or expired session"},
+        403: {"description": "The account cannot manage this restaurant"},
+    },
+)
+def order_route_get_by_restaurant(restaurant_id: int) -> list[RestaurantOrderRead]:
+    return order_service_get_by_restaurant(restaurant_id)
 
 
 

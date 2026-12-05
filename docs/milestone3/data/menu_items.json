@@ -2,89 +2,129 @@
   {
     "item_id": 1,
     "restaurant_id": 1,
-    "name": "Iced Peach Green Tea Lemonade",
-    "description": "A refreshing blend of green tea, fresh peach syrup, and lemonade.",
-    "price": 0.0,
+    "name": "Lemon Herb Chicken Bowl",
+    "description": "Grilled chicken, brown rice, cucumbers, cherry tomatoes, and lemon tahini dressing.",
+    "price": 17.5,
     "availability": true
   },
   {
     "item_id": 2,
     "restaurant_id": 1,
-    "name": "Iced Peach Black Tea Lemonade",
-    "description": "A refreshing blend of Black tea, fresh peach syrup, and lemonade.",
-    "price": 6.0,
+    "name": "Turkey Pesto Sandwich Combo",
+    "description": "Roasted turkey, basil pesto, and provolone on sourdough, served with peach black iced tea.",
+    "price": 17,
+    "availability": true
+  },
+  {
+    "item_id": 12,
+    "restaurant_id": 1,
+    "name": "Roasted Vegetable Grain Bowl",
+    "description": "Roasted squash, chickpeas, quinoa, kale, and a maple Dijon dressing.",
+    "price": 16,
+    "availability": true
+  },
+  {
+    "item_id": 13,
+    "restaurant_id": 1,
+    "name": "Tomato Soup and Grilled Cheese",
+    "description": "Roasted tomato soup with a sharp cheddar grilled cheese on sourdough.",
+    "price": 14.5,
     "availability": true
   },
   {
     "item_id": 3,
     "restaurant_id": 2,
-    "name": "Avocado Toast",
-    "description": "Toasted sourdough bread topped with smashed avocado, cherry tomatoes, and a sprinkle of feta cheese.",
-    "price": 8.99,
+    "name": "Margherita Pizza",
+    "description": "Thin-crust pizza with crushed tomatoes, fresh mozzarella, basil, and olive oil.",
+    "price": 19,
     "availability": true
   },
   {
     "item_id": 4,
     "restaurant_id": 2,
-    "name": "Really Big Hamburger",
-    "description": "A juicy beef patty served on a toasted bun with lettuce, tomato, and special sauce.",
-    "price": 10.99,
+    "name": "Rigatoni Bolognese",
+    "description": "Rigatoni tossed in a slow-cooked beef and tomato sauce, finished with Parmesan.",
+    "price": 22.5,
     "availability": true
   },
   {
     "item_id": 5,
     "restaurant_id": 2,
-    "name": "Really Small Hamburger",
-    "description": "A juicy beef patty served on a toasted bun with lettuce, tomato, and special sauce.",
-    "price": 10.99,
+    "name": "Wild Mushroom Risotto",
+    "description": "Arborio rice cooked with roasted mushrooms, Parmesan, and fresh thyme.",
+    "price": 21,
     "availability": true
   },
   {
     "item_id": 6,
     "restaurant_id": 2,
-    "name": "Chicken Tikka Masala",
-    "description": "Tender chicken pieces cooked in a creamy tomato sauce with aromatic spices.",
-    "price": 12.99,
+    "name": "Chicken Pesto Fettuccine",
+    "description": "Fettuccine with grilled chicken, basil pesto, cherry tomatoes, and Parmesan.",
+    "price": 22,
     "availability": true
   },
   {
     "item_id": 7,
     "restaurant_id": 3,
     "name": "Lamb Tikka Masala",
-    "description": "Tender lamb pieces cooked in a creamy tomato sauce with aromatic spices.",
-    "price": 12.99,
+    "description": "Marinated lamb simmered in a spiced tomato cream sauce, served with basmati rice.",
+    "price": 23,
     "availability": true
   },
   {
     "item_id": 8,
     "restaurant_id": 3,
-    "name": "Steak Tikka Masala",
-    "description": "Tender steak pieces cooked in a creamy tomato sauce with aromatic spices.",
-    "price": 12.99,
+    "name": "Butter Chicken",
+    "description": "Tandoori-style chicken in a buttery tomato sauce, served with basmati rice.",
+    "price": 20.5,
     "availability": true
   },
   {
     "item_id": 11,
     "restaurant_id": 3,
-    "name": "string",
-    "description": "string",
-    "price": 0.0,
+    "name": "Chana Masala",
+    "description": "Chickpeas simmered with tomatoes, ginger, onions, and spices, served with basmati rice.",
+    "price": 16.5,
     "availability": true
   },
   {
-    "name": "ed",
-    "description": "ed",
-    "price": 12.0,
-    "availability": true,
-    "item_id": 12,
-    "restaurant_id": 1
+    "item_id": 14,
+    "restaurant_id": 3,
+    "name": "Palak Paneer",
+    "description": "Paneer cubes in a spiced spinach sauce, served with basmati rice.",
+    "price": 18.5,
+    "availability": true
   },
   {
-    "name": "ad",
-    "description": "admin ",
-    "price": 100.0,
-    "availability": true,
-    "item_id": 13,
-    "restaurant_id": 1
+    "item_id": 15,
+    "restaurant_id": 4,
+    "name": "Tonkotsu Ramen",
+    "description": "Pork broth with wheat noodles, braised pork belly, a soft-boiled egg, and scallions.",
+    "price": 19.5,
+    "availability": true
+  },
+  {
+    "item_id": 16,
+    "restaurant_id": 4,
+    "name": "Miso Vegetable Ramen",
+    "description": "Vegetable miso broth with wheat noodles, tofu, shiitake mushrooms, corn, and bok choy.",
+    "price": 17.5,
+    "availability": true
+  },
+  {
+    "item_id": 17,
+    "restaurant_id": 4,
+    "name": "Chicken Katsu Don",
+    "description": "Breaded chicken cutlet simmered with onion and egg in a soy-based sauce over rice.",
+    "price": 18.5,
+    "availability": true
+  },
+  {
+    "item_id": 18,
+    "restaurant_id": 4,
+    "name": "Salmon Teriyaki Rice Bowl",
+    "description": "Grilled salmon glazed with teriyaki sauce, served over rice with steamed broccoli and carrots.",
+    "price": 21,
+    "availability": true
   }
 ]

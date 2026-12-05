@@ -27,13 +27,19 @@ async function showDeliveryProgress(orderId) {
     output.textContent = `Order #${orderId} · ${label}`;
 }
 
-async function changeManagedDelivery(orderId, method, values = null) {
-    await api(deliveryPath(orderId), method, values);
-    await showManagedDelivery(orderId);
+async function changeManagedOrder(path, method, values = null) {
+    const selector = element("managed-order-restaurant");
+    selector.disabled = true;
+    try {
+        await api(path, method, values);
+        await loadManagedOrders();
+    } finally {
+        selector.disabled = false;
+    }
 }
 
 function driverAssignmentForm(orderId, driverName) {
-    const form = textNode("form", "", "account-form");
+    const form = textNode("form", "", "order-driver-form");
     const label = textNode("label", "Driver name");
     const input = document.createElement("input");
     input.name = "driver_name";
@@ -45,80 +51,110 @@ function driverAssignmentForm(orderId, driverName) {
     form.addEventListener("submit", function (event) {
         event.preventDefault();
         run(function () {
-            return changeManagedDelivery(orderId, "PATCH", { driver_name: input.value });
+            return changeManagedOrder(deliveryPath(orderId), "PATCH", { driver_name: input.value });
         });
     });
     return form;
 }
 
-function showDeliveryActions(output, order, delivery) {
+function showDeliveryActions(output, order) {
     const orderId = order.order_id;
     const readyAction = readyOrderActions[order.status];
     if (readyAction) {
         const [label, nextStatus] = readyAction;
-        output.append(actionButton(label, async function () {
-            await api(`/orders/${orderId}/status`, "PATCH", { status: nextStatus });
-            await showManagedDelivery(orderId);
+        output.append(actionButton(label, function () {
+            return changeManagedOrder(`/orders/${orderId}/status`, "PATCH", { status: nextStatus });
         }));
-    } else if (!delivery && order.status === "ready") {
+    } else if (!order.delivery_status && order.status === "ready") {
         output.append(actionButton("Create delivery", function () {
-            return changeManagedDelivery(orderId, "POST");
+            return changeManagedOrder(deliveryPath(orderId), "POST");
         }));
-    } else if (delivery?.status === "pending" && order.status === "ready") {
-        output.append(driverAssignmentForm(orderId, delivery.driver_name));
-        if (delivery.driver_name) {
+    } else if (order.delivery_status === "pending" && order.status === "ready") {
+        output.append(driverAssignmentForm(orderId, order.driver_name));
+        if (order.driver_name) {
             output.append(actionButton("Dispatch", function () {
-                return changeManagedDelivery(orderId, "PATCH", { status: "out_for_delivery" });
+                return changeManagedOrder(deliveryPath(orderId), "PATCH", { status: "out_for_delivery" });
             }));
         }
-    } else if (delivery?.status === "out_for_delivery" && order.status === "out_for_delivery") {
+    } else if (order.delivery_status === "out_for_delivery" && order.status === "out_for_delivery") {
         output.append(actionButton("Complete delivery", function () {
-            return changeManagedDelivery(orderId, "PATCH", { status: "completed" });
+            return changeManagedOrder(deliveryPath(orderId), "PATCH", { status: "completed" });
         }));
     }
 }
 
-async function showManagedDelivery(orderId) {
-    const output = element("delivery-management-result");
-    output.replaceChildren();
-    const order = await api(`/orders/${orderId}`);
-    const delivery = await api(deliveryPath(orderId));
-    output.append(
-        textNode("h3", `Order #${orderId} · ${order.status.replaceAll("_", " ")}`),
-        textNode("p", delivery ? deliveryLabels[delivery.status] : "No delivery created")
-    );
-    if (delivery?.driver_name) output.append(textNode("p", `Driver · ${delivery.driver_name}`));
-    if (delivery?.delivery_address) output.append(textNode("p", `Address · ${delivery.delivery_address}`));
-    showDeliveryActions(output, order, delivery);
+function managedOrderRow(order) {
+    const heading = textNode("th", `#${order.order_id}`);
+    heading.scope = "row";
+    const delivery = textNode("td", deliveryLabels[order.delivery_status] || "No delivery created");
+    if (order.driver_name) delivery.append(textNode("p", order.driver_name, "muted"));
+    const actions = document.createElement("td");
+    showDeliveryActions(actions, order);
+    const row = document.createElement("tr");
+    row.append(heading, textNode("td", order.status.replaceAll("_", " ")), delivery, actions);
+    return row;
 }
 
-function bindDeliveryLookup(formId, load) {
-    const form = element(formId);
-    form.addEventListener("submit", function (event) {
-        event.preventDefault();
-        run(function () { return load(form.elements.order_id.valueAsNumber); });
-    });
-}
-
-bindDeliveryLookup("delivery-tracking-form", showDeliveryProgress);
-bindDeliveryLookup("delivery-management-form", showManagedDelivery);
-
-// Clear order details when a view closes so a different account cannot see the previous lookup.
-const deliveryViewObserver = new MutationObserver(function (changes) {
-    for (const { target } of changes) {
-        if (target.id === "manage-view") {
-            element("delivery-management").hidden = target.hidden || !canManageRestaurants();
-            if (target.hidden) {
-                element("delivery-management-form").reset();
-                element("delivery-management-result").replaceChildren();
-            }
-        } else if (target.hidden) {
-            element("delivery-tracking-form").reset();
-            element("delivery-tracking-result").textContent = "";
-        }
+async function loadManagedOrders() {
+    const selector = element("managed-order-restaurant");
+    const rows = element("managed-order-rows");
+    const table = element("managed-orders-table");
+    const message = element("managed-orders-message");
+    rows.replaceChildren();
+    table.hidden = true;
+    message.hidden = true;
+    if (!selector.value) {
+        message.textContent = "No restaurants to manage.";
+        message.hidden = false;
+        return;
     }
+
+    selector.disabled = true;
+    try {
+        const orders = await api(`/restaurants/${selector.value}/orders`);
+        rows.replaceChildren(...orders.map(managedOrderRow));
+        table.hidden = orders.length === 0;
+        message.textContent = "No orders for this restaurant yet.";
+        message.hidden = orders.length > 0;
+    } finally {
+        selector.disabled = false;
+    }
+}
+
+async function showManagedOrders() {
+    const section = element("delivery-management");
+    section.hidden = !canManageRestaurants();
+    if (section.hidden) return;
+
+    const selector = element("managed-order-restaurant");
+    const previous = selector.value;
+    const options = restaurants.filter(function (restaurant) {
+        return canEditRestaurant(restaurant.id);
+    }).map(function (restaurant) {
+        return new Option(restaurant.name, restaurant.id);
+    });
+    selector.replaceChildren(...options);
+    if (options.some(function (option) { return option.value === previous; })) {
+        selector.value = previous;
+    }
+    element("managed-order-controls").hidden = options.length === 0;
+    await loadManagedOrders();
+}
+
+element("managed-order-restaurant").addEventListener("change", function () {
+    run(loadManagedOrders);
 });
 
-for (const viewId of ["manage-view", "order-history-view"]) {
-    deliveryViewObserver.observe(element(viewId), { attributes: true, attributeFilter: ["hidden"] });
-}
+const deliveryTrackingForm = element("delivery-tracking-form");
+deliveryTrackingForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    run(function () { return showDeliveryProgress(deliveryTrackingForm.elements.order_id.valueAsNumber); });
+});
+
+const deliveryTrackingView = element("order-history-view");
+const deliveryViewObserver = new MutationObserver(function () {
+    if (!deliveryTrackingView.hidden) return;
+    deliveryTrackingForm.reset();
+    element("delivery-tracking-result").textContent = "";
+});
+deliveryViewObserver.observe(deliveryTrackingView, { attributes: true, attributeFilter: ["hidden"] });
